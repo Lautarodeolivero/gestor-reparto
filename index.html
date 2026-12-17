@@ -1,3 +1,5 @@
+
+100 %
 <!DOCTYPE html>
 <html lang="es">
 <head>
@@ -181,7 +183,7 @@
       <div class="grid" style="grid-template-columns: repeat(auto-fit, minmax(140px, 1fr)); align-items:end;">
         <div>
           <label>COD Artículo</label>
-          <input id="artCodigo" list="listaArticulos" placeholder="Ej: 16378" oninput="alCambiarParametros()" onchange="alCambiarParametros()" />
+          <input id="artCodigo" list="listaArticulos" placeholder="Ej: 27446" oninput="alCambiarParametros()" onchange="alCambiarParametros()" />
           <datalist id="listaArticulos"></datalist>
         </div>
         <div>
@@ -461,6 +463,29 @@
       return [fechaCorta, p.hora].filter(Boolean).join(' ');
     }
 
+    async function traerTodosLosRegistros(tabla, ordenCol, ascendente = true) {
+      const paso = 1000;
+      let desde = 0;
+      let todos = [];
+
+      while (true) {
+        let query = db.from(tabla).select('*').range(desde, desde + paso - 1);
+        if (ordenCol) query = query.order(ordenCol, { ascending: ascendente });
+
+        const { data, error } = await query;
+        if (error) {
+          console.error(`Error cargando ${tabla}:`, error);
+          break;
+        }
+        if (!data || data.length === 0) break;
+
+        todos = todos.concat(data);
+        if (data.length < paso) break;
+        desde += paso;
+      }
+      return todos;
+    }
+
     async function copiarTextoSeguro(texto) {
       if (!texto) return false;
       try {
@@ -635,18 +660,28 @@
     }
 
     async function cargarMaestrosNube() {
-      const { data: cliData } = await db.from('clientes').select('*').limit(100000);
-      clientesMap = new Map((cliData || []).map(c => [normCod(c.entidad), c]));
+      const cliData = await traerTodosLosRegistros('clientes', 'entidad', true);
+      clientesMap = new Map(cliData.map(c => [normCod(c.entidad), c]));
 
-      const { data: artData } = await db.from('articulos').select('*').limit(50000);
+      const artData = await traerTodosLosRegistros('articulos', 'cod', true);
       articulosMap = new Map();
-      (artData || []).forEach(a => {
-        const cod = normCod(a.cod);
-        if (cod) articulosMap.set(cod, { ...a, cod });
-      });
-      articulosLista = Array.from(articulosMap.values());
+      const mapaUnicoArt = new Map();
 
-      document.getElementById('listaArticulos').innerHTML = articulosLista.slice(0, 5000)
+      artData.forEach(a => {
+        const cod = normCod(a.cod);
+        if (!cod) return;
+        const item = { ...a, cod };
+        mapaUnicoArt.set(cod, item);
+        articulosMap.set(cod, item);
+        const sinCeros = cod.replace(/^0+/, '');
+        if (sinCeros && !articulosMap.has(sinCeros)) {
+          articulosMap.set(sinCeros, item);
+        }
+      });
+
+      articulosLista = Array.from(mapaUnicoArt.values());
+
+      document.getElementById('listaArticulos').innerHTML = articulosLista.slice(0, 2000)
         .map(a => `<option value="${a.cod}">${a.nombre} (UXB ${a.uxb})</option>`).join('');
       filtrarSelectorArticulo();
       buscarCliente();
@@ -655,19 +690,13 @@
     function filtrarSelectorArticulo() {
       const q = (document.getElementById('artBuscarNombre').value || '').trim().toLowerCase();
       const sel = document.getElementById('artSelector');
-      const codActual = normCod(document.getElementById('artCodigo').value);
-
+      const actuales = normCod(document.getElementById('artCodigo').value);
       const coincidencias = q
-        ? articulosLista.filter(a =>
-            a.cod.toLowerCase().includes(q) ||
-            String(a.nombre || '').toLowerCase().includes(q)
-          ).slice(0, 150)
-        : articulosLista.slice(0, 150);
+        ? articulosLista.filter(a => a.cod.toLowerCase().includes(q) || String(a.nombre || '').toLowerCase().includes(q)).slice(0, 100)
+        : articulosLista.slice(0, 100);
 
-      sel.innerHTML = `<option value="">— Elegir artículo (${coincidencias.length}) —</option>` +
-        coincidencias.map(a =>
-          `<option value="${a.cod}" ${a.cod === codActual ? 'selected' : ''}>${a.cod} — ${a.nombre}</option>`
-        ).join('');
+      sel.innerHTML = '<option value="">— Elegir artículo (' + coincidencias.length + ') —</option>' +
+        coincidencias.map(a => `<option value="${a.cod}" ${a.cod === actuales ? 'selected' : ''}>${a.cod} — ${a.nombre}</option>`).join('');
     }
 
     function seleccionarDesdeCombo() {
@@ -875,14 +904,14 @@
     }
 
     async function cargarPedidosDesdeNube() {
-      const { data: peds } = await db.from('pedidos').select('*').order('creado_en', { ascending: false }).limit(1000);
-      const { data: items } = await db.from('pedido_items').select('*').limit(10000);
+      const peds = await traerTodosLosRegistros('pedidos', 'creado_en', false);
+      const items = await traerTodosLosRegistros('pedido_items', 'id', true);
       const mapItems = new Map();
-      (items || []).forEach(it => {
+      items.forEach(it => {
         if (!mapItems.has(it.pedido_id)) mapItems.set(it.pedido_id, []);
         mapItems.get(it.pedido_id).push(it);
       });
-      pedidosCache = (peds || []).map(p => ({ ...p, items: mapItems.get(p.id) || [] }));
+      pedidosCache = peds.map(p => ({ ...p, items: mapItems.get(p.id) || [] }));
       renderAdmin();
       renderArmador();
     }
@@ -1263,7 +1292,7 @@
           }
         }
         msgEl.className = 'hint ok-txt';
-        msgEl.textContent = `Subidos ${mapped.toLocaleString()} artículos a Supabase ✓`;
+        msgEl.textContent = `Subidos ${mapped.length.toLocaleString()} artículos a Supabase ✓`;
         await cargarMaestrosNube();
       });
     }
