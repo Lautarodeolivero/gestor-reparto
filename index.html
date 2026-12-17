@@ -1,4 +1,3 @@
-
 <!DOCTYPE html>
 <html lang="es">
 <head>
@@ -97,6 +96,36 @@
       .panel { padding: 14px 12px; }
       .tab { padding: 10px 12px; font-size: 0.8rem; flex: 1 1 auto; text-align: center; }
       .login-gate { padding: 18px 10px; }
+    }
+
+    #areaImpresion { display: none; }
+
+    @media print {
+      @page { size: A4 portrait; margin: 12mm; }
+      html, body { background: #fff !important; padding: 0 !important; margin: 0 !important; color: #000 !important; overflow: visible !important; }
+      .container { display: none !important; }
+      #areaImpresion { display: block !important; width: 100%; font-family: Arial, Helvetica, sans-serif; color: #000; }
+      .imp-header { display: flex; justify-content: space-between; align-items: center; border-bottom: 2px solid #000; padding-bottom: 8px; margin-bottom: 12px; }
+      .imp-logo { height: 38px; width: auto; object-fit: contain; }
+      .imp-titulo { text-align: right; }
+      .imp-titulo h2 { margin: 0; font-size: 15pt; letter-spacing: 0.02em; }
+      .imp-titulo p { margin: 2px 0 0; font-size: 9pt; color: #333; }
+      .imp-meta { display: grid; grid-template-columns: 1fr 1fr; gap: 6px 16px; border: 1px solid #000; padding: 8px 10px; margin-bottom: 12px; font-size: 9.5pt; }
+      .imp-meta div { line-height: 1.35; }
+      .imp-table { width: 100%; min-width: 0 !important; border-collapse: collapse; font-size: 9pt; margin-bottom: 12px; }
+      .imp-table th, .imp-table td { border: 1px solid #333; padding: 5px 6px; white-space: normal; }
+      .imp-table th { background: #eee !important; color: #000 !important; font-weight: 700; text-align: left; -webkit-print-color-adjust: exact; print-color-adjust: exact; }
+      .imp-num { text-align: right !important; white-space: nowrap !important; }
+      .imp-center { text-align: center !important; }
+      .imp-cero { color: #666; text-decoration: line-through; }
+      .imp-totales { display: flex; justify-content: space-between; align-items: flex-start; gap: 16px; border-top: 2px solid #000; padding-top: 10px; margin-top: 6px; }
+      .imp-resumen-izq { font-size: 9pt; line-height: 1.45; }
+      .imp-total-box { border: 2px solid #000; padding: 8px 14px; text-align: right; min-width: 210px; }
+      .imp-total-box span { display: block; font-size: 8.5pt; font-weight: 700; text-transform: uppercase; }
+      .imp-total-box strong { font-size: 14pt; }
+      .imp-faltantes { margin-top: 10px; border: 1px dashed #333; padding: 7px 10px; font-size: 8.5pt; }
+      .imp-firmas { display: grid; grid-template-columns: 1fr 1fr 1fr; gap: 16px; margin-top: 28px; font-size: 8.5pt; }
+      .imp-firma-linea { border-top: 1px solid #000; padding-top: 4px; text-align: center; }
     }
   </style>
 </head>
@@ -298,6 +327,7 @@
             <button type="button" class="btn-success" onclick="cambiarEstadoPedido('APROBADO')">✅ Aprobar para armar</button>
             <button type="button" class="btn-orange" onclick="cambiarEstadoPedido('REVISAR')">⚠️ Revisar</button>
             <button type="button" class="btn-danger" onclick="cambiarEstadoPedido('RECHAZADO')">❌ Rechazar</button>
+            <button id="btnImprimirAdmin" type="button" class="btn-outline" style="display:none;" onclick="imprimirPedido(adminIdActual)">🖨️ Imprimir Pedido</button>
             <button type="button" class="btn-primary" onclick="copiarAvisoAdmin()">📋 Copiar WhatsApp</button>
             <button type="button" class="btn-danger" onclick="borrarPedidoAdmin()">🗑️ Borrar</button>
             <button type="button" class="btn-secondary" onclick="document.getElementById('boxAdminDetalle').classList.remove('show')">Cerrar</button>
@@ -369,6 +399,7 @@
           <div style="display:flex; gap:8px; flex-wrap:wrap;">
             <button type="button" class="btn-success" onclick="marcarArmadoNube(true)">✅ Marcar ARMADO</button>
             <button type="button" class="btn-outline" onclick="marcarArmadoNube(false)">⏳ Dejar pendiente</button>
+            <button id="btnImprimirArmador" type="button" class="btn-orange" style="display:none;" onclick="imprimirPedido(armadorIdActual)">🖨️ Imprimir Pedido</button>
             <button type="button" class="btn-primary" onclick="copiarAvisoArmador()">📋 Copiar faltantes WhatsApp</button>
             <button type="button" class="btn-secondary" onclick="document.getElementById('boxArmadorDetalle').classList.remove('show')">Cerrar</button>
           </div>
@@ -400,6 +431,8 @@
       <div id="msgPreciosNube" class="hint"></div>
     </div>
   </div>
+
+  <div id="areaImpresion" aria-hidden="true"></div>
 
   <script>
     const SUPABASE_URL = 'https://hnowpfxwahulampujctu.supabase.co';
@@ -1074,6 +1107,7 @@
       adminIdActual = id;
       const m = metricasPed(p);
       document.getElementById('boxAdminDetalle').classList.add('show');
+      document.getElementById('btnImprimirAdmin').style.display = p.armado ? 'inline-block' : 'none';
       document.getElementById('tituloAdminDetalle').textContent = `Entidad ${p.entidad} — ${p.nombre_cliente} (${formatoFechaHora(p)})`;
       document.getElementById('metaAdminDetalle').textContent = `Venta: $${m.venta.toFixed(2)} | Costo: $${m.costo.toFixed(2)} | Ganancia: $${m.gan.toFixed(2)} | Margen: ${m.marg.toFixed(2)}%`;
 
@@ -1164,7 +1198,7 @@
         return `<tr>
           <td>${formatoFechaHora(p)}</td><td><strong>${p.entidad}</strong></td><td>${p.nombre_cliente}</td><td>${p.direccion_cliente}</td>
           <td>${m.falt}</td><td>${p.armado ? '<span class="badge ok">✅ ARMADO</span>' : '<span class="badge warn">⏳ PENDIENTE</span>'}</td>
-          <td><button type="button" class="btn-primary" style="padding:4px 9px;" onclick="abrirArmadorDetalle('${p.id}')">Armar</button></td>
+          <td><button type="button" class="btn-primary" style="padding:4px 9px;" onclick="abrirArmadorDetalle('${p.id}')">${p.armado ? 'Ver / Imprimir' : 'Armar'}</button></td>
         </tr>`;
       }).join('') : '<tr><td colspan="7" style="text-align:center; color:#71717a;">No hay pedidos aprobados con esos filtros.</td></tr>';
     }
@@ -1174,6 +1208,7 @@
       if (!p) return;
       armadorIdActual = id;
       document.getElementById('boxArmadorDetalle').classList.add('show');
+      document.getElementById('btnImprimirArmador').style.display = p.armado ? 'inline-block' : 'none';
       document.getElementById('tituloArmadorDetalle').textContent = `Entidad ${p.entidad} — ${p.nombre_cliente}`;
       document.getElementById('dirArmadorDetalle').textContent = `Dirección: ${p.direccion_cliente} | Fecha/Hora: ${formatoFechaHora(p)}`;
       document.getElementById('tablaArmadorDetalle').innerHTML = (p.items || []).map(it => {
@@ -1201,6 +1236,132 @@
         (falt.length ? `\n*Faltantes:*\n${falt.join('\n')}` : '\nSin faltantes.');
       const ok = await copiarTextoSeguro(msg);
       alert(ok ? 'Copiado para WhatsApp.' : 'No se pudo copiar automáticamente; probá de nuevo.');
+    }
+
+    function escHtml(v) {
+      return String(v ?? '')
+        .replace(/&/g, '&amp;')
+        .replace(/</g, '&lt;')
+        .replace(/>/g, '&gt;')
+        .replace(/"/g, '&quot;');
+    }
+
+    function fmtPesos(v) {
+      return num(v).toLocaleString('es-AR', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+    }
+
+    function imprimirPedido(id) {
+      const p = pedidosCache.find(x => x.id === id);
+      if (!p) return;
+      if (!p.armado) {
+        return alert('El pedido debe estar marcado como ARMADO para poder imprimirlo.');
+      }
+
+      const cli = clientesMap.get(normCod(p.entidad));
+      const telefono = cli && cli.telefono ? cli.telefono : '-';
+      const logoSrc = document.getElementById('logoMaxiOfertas')?.getAttribute('src') || '';
+      const fechaImp = new Date().toLocaleString('es-AR', { dateStyle: 'short', timeStyle: 'short' });
+
+      let totalFacturar = 0;
+      let totalUnid = 0;
+      let itemsFacturados = 0;
+      const listaFaltantes = [];
+
+      const filasHtml = (p.items || []).map(it => {
+        const cant = num(it.cant);
+        const falt = num(it.faltante);
+        const uxb = Math.max(1, num(it.uxb) || 1);
+        const sale = Math.max(0, calcUnid(cant, it.tipo, uxb) - calcUnid(falt, it.tipo, uxb));
+        const precio = num(it.precio_unit);
+        const sub = sale * precio;
+
+        totalFacturar += sub;
+        totalUnid += sale;
+        if (sale > 0) itemsFacturados++;
+        if (falt > 0) {
+          listaFaltantes.push(`COD ${escHtml(it.cod)} — ${escHtml(it.nombre)}: faltan ${falt} ${escHtml(it.tipo)}`);
+        }
+
+        const clsCero = sale === 0 ? ' class="imp-cero"' : '';
+        return `<tr${clsCero}>
+          <td><strong>${escHtml(it.cod)}</strong></td>
+          <td>${escHtml(it.nombre)}</td>
+          <td class="imp-center">${escHtml(it.tipo)}</td>
+          <td class="imp-center">${uxb}</td>
+          <td class="imp-center">${cant}</td>
+          <td class="imp-center">${falt}</td>
+          <td class="imp-center"><strong>${sale}</strong></td>
+          <td class="imp-num">$${fmtPesos(precio)}</td>
+          <td class="imp-num"><strong>$${fmtPesos(sub)}</strong></td>
+        </tr>`;
+      }).join('');
+
+      const bloqueFaltantes = listaFaltantes.length
+        ? `<div class="imp-faltantes"><strong>Faltantes informados (${listaFaltantes.length}):</strong><br/>${listaFaltantes.join('<br/>')}</div>`
+        : '';
+
+      const area = document.getElementById('areaImpresion');
+      area.innerHTML = `
+        <div class="imp-header">
+          <div>${logoSrc ? `<img class="imp-logo" src="${logoSrc}" alt="Maxi Ofertas" />` : '<strong>MAXI OFERTAS</strong>'}</div>
+          <div class="imp-titulo">
+            <h2>PEDIDO ARMADO — PARA FACTURAR</h2>
+            <p>Precios publicados vigentes del pedido · Impreso: ${escHtml(fechaImp)}</p>
+          </div>
+        </div>
+
+        <div class="imp-meta">
+          <div><strong>ENTIDAD:</strong> ${escHtml(p.entidad)}</div>
+          <div><strong>ID PEDIDO:</strong> ${escHtml(p.id)}</div>
+          <div><strong>CLIENTE:</strong> ${escHtml(p.nombre_cliente)}</div>
+          <div><strong>FECHA / HORA PEDIDO:</strong> ${escHtml(formatoFechaHora(p))}</div>
+          <div><strong>DIRECCIÓN:</strong> ${escHtml(p.direccion_cliente)}</div>
+          <div><strong>VENDEDOR / OPERADOR:</strong> ${escHtml(p.operador)}</div>
+          <div><strong>TELÉFONO:</strong> ${escHtml(telefono)}</div>
+          <div><strong>ESTADO:</strong> APROBADO · ARMADO</div>
+        </div>
+
+        <table class="imp-table">
+          <thead>
+            <tr>
+              <th>COD</th>
+              <th>ARTÍCULO</th>
+              <th class="imp-center">TIPO</th>
+              <th class="imp-center">UXB</th>
+              <th class="imp-center">PEDIDA</th>
+              <th class="imp-center">FALT.</th>
+              <th class="imp-center">A FACTURAR (UNID.)</th>
+              <th class="imp-num">PRECIO UNIT.</th>
+              <th class="imp-num">SUBTOTAL</th>
+            </tr>
+          </thead>
+          <tbody>
+            ${filasHtml || '<tr><td colspan="9" class="imp-center">Sin artículos cargados.</td></tr>'}
+          </tbody>
+        </table>
+
+        <div class="imp-totales">
+          <div class="imp-resumen-izq">
+            <div><strong>Artículos a facturar:</strong> ${itemsFacturados} de ${(p.items || []).length}</div>
+            <div><strong>Total unidades a facturar:</strong> ${totalUnid} unid.</div>
+            <div><strong>Artículos con faltante:</strong> ${listaFaltantes.length}</div>
+          </div>
+          <div class="imp-total-box">
+            <span>Total a facturar</span>
+            <strong>$${fmtPesos(totalFacturar)}</strong>
+          </div>
+        </div>
+
+        ${bloqueFaltantes}
+
+        <div class="imp-firmas">
+          <div class="imp-firma-linea">Armado por</div>
+          <div class="imp-firma-linea">Facturado por</div>
+          <div class="imp-firma-linea">N° Comprobante / Factura</div>
+        </div>
+      `;
+
+      window.print();
     }
 
     function leerExcel(file, cb) {
