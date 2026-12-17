@@ -1,5 +1,4 @@
 
-100 %
 <!DOCTYPE html>
 <html lang="es">
 <head>
@@ -92,6 +91,7 @@
     .wa-box textarea { min-height: 120px; background: #fff; font-size: 0.84rem; margin-top: 8px; }
 
     @media (max-width: 640px) {
+      .grid > div[style*="span 2"] { grid-column: span 1 !important; }
       body { padding: 8px; }
       header { padding: 12px 14px; }
       .panel { padding: 14px 12px; }
@@ -181,31 +181,25 @@
       <hr style="border:none; border-top:1px solid var(--mo-borde); margin:16px 0;" />
 
       <div class="grid" style="grid-template-columns: repeat(auto-fit, minmax(140px, 1fr)); align-items:end;">
-        <div>
-          <label>COD Artículo</label>
-          <input id="artCodigo" list="listaArticulos" placeholder="Ej: 27446" oninput="alCambiarParametros()" onchange="alCambiarParametros()" />
-          <datalist id="listaArticulos"></datalist>
-        </div>
-        <div>
-          <label>Buscar por Nombre / COD</label>
-          <input id="artBuscarNombre" type="text" placeholder="Escribí nombre o código" oninput="filtrarSelectorArticulo()" />
+        <div style="grid-column: span 2;">
+          <label>Artículo (COD o Nombre)</label>
+          <input id="artCodigo" type="text" placeholder="Escribí COD (ej: 16378) o nombre..." oninput="alBuscarArticulo()" />
           <select id="artSelector" style="margin-top:6px;" onchange="seleccionarDesdeCombo()">
             <option value="">— Elegir artículo —</option>
           </select>
         </div>
         <div><label>Tipo</label><select id="artTipo" onchange="alCambiarParametros()"><option value="b">Bulto (b)</option><option value="u">Unidad (u)</option></select></div>
-        <div><label>UXB</label><input id="artUxb" type="number" value="1" min="1" step="1" oninput="alCambiarParametros()" /></div>
+        <div><label>UXB</label><input id="artUxb" type="number" value="1" min="1" step="1" readonly /></div>
         <div><label>Cant. Pedida</label><input id="artCant" type="number" value="1" min="0" step="1" oninput="alCambiarParametros()" /></div>
-        <div><label>Faltante</label><input id="artFaltante" type="number" value="0" min="0" step="1" oninput="alCambiarParametros()" /></div>
         <div><label>Precio Unit. ($)</label><input id="artPrecio" type="number" step="0.0001" placeholder="Auto" /></div>
         <div><button type="button" class="btn-primary" style="width:100%;" onclick="agregarItem()">+ Agregar</button></div>
       </div>
-      <div id="artInfo" class="hint">Elegí COD, buscá por nombre o escribí el código exacto.</div>
+      <div id="artInfo" class="hint">Escribí el COD exacto o buscá por nombre y elegilo en el desplegable.</div>
 
       <div class="table-wrap">
         <table>
           <thead>
-            <tr><th>COD</th><th>NOMBRE</th><th>Tipo</th><th>UXB</th><th>Pedida</th><th>Faltante</th><th>Sale (Unid.)</th><th>Precio Unit.</th><th>Subtotal</th><th></th></tr>
+            <tr><th>COD</th><th>NOMBRE</th><th>Tipo</th><th>UXB</th><th>Pedida</th><th>Total Unid.</th><th>Precio Unit.</th><th>Subtotal</th><th></th></tr>
           </thead>
           <tbody id="tablaPedido"></tbody>
         </table>
@@ -681,29 +675,33 @@
 
       articulosLista = Array.from(mapaUnicoArt.values());
 
-      document.getElementById('listaArticulos').innerHTML = articulosLista.slice(0, 2000)
-        .map(a => `<option value="${a.cod}">${a.nombre} (UXB ${a.uxb})</option>`).join('');
       filtrarSelectorArticulo();
       buscarCliente();
     }
 
+    function alBuscarArticulo() {
+      filtrarSelectorArticulo();
+      alCambiarParametros();
+    }
+
     function filtrarSelectorArticulo() {
-      const q = (document.getElementById('artBuscarNombre').value || '').trim().toLowerCase();
+      const qRaw = normCod(document.getElementById('artCodigo').value);
+      const q = qRaw.toLowerCase();
       const sel = document.getElementById('artSelector');
-      const actuales = normCod(document.getElementById('artCodigo').value);
+      const exacto = buscarArticuloPorCod(qRaw);
+      const codExacto = exacto ? exacto.cod : '';
       const coincidencias = q
         ? articulosLista.filter(a => a.cod.toLowerCase().includes(q) || String(a.nombre || '').toLowerCase().includes(q)).slice(0, 100)
         : articulosLista.slice(0, 100);
 
       sel.innerHTML = '<option value="">— Elegir artículo (' + coincidencias.length + ') —</option>' +
-        coincidencias.map(a => `<option value="${a.cod}" ${a.cod === actuales ? 'selected' : ''}>${a.cod} — ${a.nombre}</option>`).join('');
+        coincidencias.map(a => `<option value="${a.cod}" ${a.cod === codExacto ? 'selected' : ''}>${a.cod} — ${a.nombre}</option>`).join('');
     }
 
     function seleccionarDesdeCombo() {
       const cod = normCod(document.getElementById('artSelector').value);
       if (!cod) return;
       document.getElementById('artCodigo').value = cod;
-      delete document.getElementById('artUxb').dataset.manual;
       alCambiarParametros();
     }
 
@@ -776,44 +774,45 @@
       const cod = normCod(document.getElementById('artCodigo').value);
       const art = buscarArticuloPorCod(cod);
       if (!art) {
+        document.getElementById('artUxb').value = 1;
+        document.getElementById('artPrecio').value = '';
         if (cod) {
-          document.getElementById('artInfo').innerHTML = `<span class="err-txt">COD "${cod}" no encontrado en artículos.</span> Probá buscar por nombre al lado.`;
+          const cantCoinc = document.getElementById('artSelector').options.length - 1;
+          if (cantCoinc > 0) {
+            document.getElementById('artInfo').textContent = `Encontramos ${cantCoinc} coincidencia(s). Elegí el artículo en el desplegable.`;
+          } else {
+            document.getElementById('artInfo').innerHTML = `<span class="err-txt">No se encontró "${cod}" en artículos.</span>`;
+          }
         } else {
-          document.getElementById('artInfo').textContent = 'Elegí COD, buscá por nombre o escribí el código exacto.';
+          document.getElementById('artInfo').textContent = 'Escribí el COD exacto o buscá por nombre y elegilo en el desplegable.';
         }
         return;
       }
-      if (!document.getElementById('artUxb').dataset.manual) document.getElementById('artUxb').value = art.uxb || 1;
-      const uxb = Math.max(1, num(document.getElementById('artUxb').value) || art.uxb || 1);
+      const uxb = Math.max(1, num(art.uxb) || 1);
+      document.getElementById('artUxb').value = uxb;
       const tipo = document.getElementById('artTipo').value;
       const cant = num(document.getElementById('artCant').value);
-      const falt = num(document.getElementById('artFaltante').value);
-      const sale = Math.max(0, calcUnid(cant, tipo, uxb) - calcUnid(falt, tipo, uxb));
-      document.getElementById('artPrecio').value = resolverPrecioEscala(art, sale > 0 ? sale : calcUnid(cant, tipo, uxb));
-      document.getElementById('artInfo').textContent = `${art.cod} — ${art.nombre} | UXB: ${art.uxb} | Salen: ${sale} unid.`;
+      const totalUnid = calcUnid(cant, tipo, uxb);
+      document.getElementById('artPrecio').value = resolverPrecioEscala(art, totalUnid);
+      document.getElementById('artInfo').textContent = `${art.cod} — ${art.nombre} | UXB: ${uxb} | Total: ${totalUnid} unid.`;
     }
-
-    document.getElementById('artUxb').addEventListener('input', function() { this.dataset.manual = '1'; });
 
     function agregarItem() {
       const art = buscarArticuloPorCod(document.getElementById('artCodigo').value);
-      if (!art) return alert('COD no encontrado en artículos.');
+      if (!art) return alert('Elegí un artículo válido por COD o desde el desplegable.');
       const tipo = document.getElementById('artTipo').value;
-      const uxb = Math.max(1, num(document.getElementById('artUxb').value) || art.uxb || 1);
+      const uxb = Math.max(1, num(art.uxb) || 1);
       const cant = num(document.getElementById('artCant').value);
-      const faltante = num(document.getElementById('artFaltante').value);
-      const unidSale = Math.max(0, calcUnid(cant, tipo, uxb) - calcUnid(faltante, tipo, uxb));
+      const faltante = 0;
+      const unidSale = calcUnid(cant, tipo, uxb);
       const pInput = document.getElementById('artPrecio').value;
-      const precio = pInput !== '' ? num(pInput) : resolverPrecioEscala(art, unidSale > 0 ? unidSale : calcUnid(cant, tipo, uxb));
+      const precio = pInput !== '' ? num(pInput) : resolverPrecioEscala(art, unidSale);
 
       pedidoItems.push({ cod: art.cod, nombre: art.nombre, tipo, uxb, cant, faltante, unidSale, costo_iva: num(art.costo_iva), precio_unit: precio });
       document.getElementById('artCodigo').value = '';
-      document.getElementById('artBuscarNombre').value = '';
       document.getElementById('artSelector').value = '';
       document.getElementById('artUxb').value = 1;
-      delete document.getElementById('artUxb').dataset.manual;
       document.getElementById('artCant').value = 1;
-      document.getElementById('artFaltante').value = 0;
       document.getElementById('artPrecio').value = '';
       document.getElementById('artInfo').textContent = 'Artículo agregado ✓';
       filtrarSelectorArticulo();
@@ -827,7 +826,7 @@
         tot += sub;
         return `<tr>
           <td>${it.cod}</td><td>${it.nombre}</td><td>${it.tipo}</td><td>${it.uxb}</td>
-          <td>${it.cant}</td><td>${it.faltante}</td><td><strong>${it.unidSale}</strong></td>
+          <td>${it.cant}</td><td><strong>${it.unidSale}</strong></td>
           <td>$${it.precio_unit.toFixed(2)}</td><td>$${sub.toFixed(2)}</td>
           <td><button type="button" class="btn-danger" style="padding:4px 8px;" onclick="pedidoItems.splice(${idx},1);renderPedidoEquipo();">✕</button></td>
         </tr>`;
@@ -852,15 +851,14 @@
 
       const filasItems = pedidoItems.map(it => ({
         pedido_id: id, cod: it.cod, nombre: it.nombre, tipo: it.tipo, uxb: it.uxb,
-        cant: it.cant, faltante: it.faltante, unid_sale: it.unidSale,
+        cant: it.cant, faltante: 0, unid_sale: it.unidSale,
         costo_iva: it.costo_iva, precio_unit: it.precio_unit
       }));
       const { error: e2 } = await db.from('pedido_items').insert(filasItems);
       if (e2) return alert('Error guardando ítems: ' + e2.message);
 
-      const faltantes = pedidoItems.filter(i => i.faltante > 0).map(i => `- COD ${i.cod} (${i.nombre}): falta ${i.faltante} ${i.tipo}`);
-      const msg = `*MAXI OFERTAS — NUEVO PEDIDO — Entidad ${entidad}* (${nombreCliente})\nDir: ${dirCliente}\nCargó: ${operador}\n` +
-        (faltantes.length ? `\n*Faltantes:*\n${faltantes.join('\n')}` : '\nSin faltantes.');
+      const totEst = pedidoItems.reduce((acc, it) => acc + (it.unidSale * it.precio_unit), 0);
+      const msg = `*MAXI OFERTAS — NUEVO PEDIDO — Entidad ${entidad}* (${nombreCliente})\nDir: ${dirCliente}\nCargó: ${operador}\nÍtems: ${pedidoItems.length} | Total Est.: $${totEst.toFixed(2)}`;
 
       const copiadoOk = await copiarTextoSeguro(msg);
       const boxWa = document.getElementById('boxWhatsappEquipo');
