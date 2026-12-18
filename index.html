@@ -89,6 +89,11 @@
     .wa-box.show { display: block; }
     .wa-box textarea { min-height: 120px; background: #fff; font-size: 0.84rem; margin-top: 8px; }
 
+    .modal-backdrop { display: none; position: fixed; inset: 0; background: rgba(0, 0, 0, 0.45); z-index: 999; align-items: center; justify-content: center; padding: 14px; }
+    .modal-backdrop.show { display: flex; }
+    .modal-card { width: 100%; max-width: 380px; background: var(--mo-blanco); border-radius: 12px; padding: 20px; border-top: 4px solid var(--mo-rojo); box-shadow: 0 12px 28px rgba(0, 0, 0, 0.22); }
+    .modal-card h3 { margin: 0 0 6px; color: var(--mo-rojo); }
+
     @media (max-width: 640px) {
       .grid > div[style*="span 2"] { grid-column: span 1 !important; }
       body { padding: 8px; }
@@ -103,7 +108,7 @@
     @media print {
       @page { size: A4 portrait; margin: 12mm; }
       html, body { background: #fff !important; padding: 0 !important; margin: 0 !important; color: #000 !important; overflow: visible !important; }
-      .container { display: none !important; }
+      .container, .modal-backdrop { display: none !important; }
       #areaImpresion { display: block !important; width: 100%; font-family: Arial, Helvetica, sans-serif; color: #000; }
       .imp-header { display: flex; justify-content: space-between; align-items: center; border-bottom: 2px solid #000; padding-bottom: 8px; margin-bottom: 12px; }
       .imp-logo { height: 38px; width: auto; object-fit: contain; }
@@ -139,6 +144,7 @@
       <div class="header-right">
         <span id="badgeRol" class="role-badge">Sin sesión</span>
         <span id="estadoConexion" class="status-pill">Conectando...</span>
+        <button id="btnCambiarClave" type="button" class="btn-outline" style="display:none; padding:6px 11px; font-size:0.8rem;" onclick="abrirModalClave()">🔑 Cambiar clave</button>
         <button id="btnCerrarSesion" type="button" class="btn-outline" style="display:none; padding:6px 11px; font-size:0.8rem;" onclick="cerrarSesion()">Cerrar sesión</button>
       </div>
     </header>
@@ -471,6 +477,27 @@
     </div>
   </div>
 
+  <!-- MODAL CAMBIAR CONTRASEÑA -->
+  <div id="modalClave" class="modal-backdrop" onclick="if(event.target===this) cerrarModalClave()">
+    <div class="modal-card">
+      <h3>Cambiar contraseña</h3>
+      <p class="hint">Ingresá tu nueva contraseña (mínimo 6 caracteres).</p>
+      <div class="field-group" style="margin-top:12px;">
+        <label for="claveNueva1">Nueva contraseña</label>
+        <input id="claveNueva1" type="password" autocomplete="new-password" placeholder="Mínimo 6 caracteres" onkeydown="if(event.key==='Enter') guardarNuevaClave()" />
+      </div>
+      <div class="field-group">
+        <label for="claveNueva2">Confirmar nueva contraseña</label>
+        <input id="claveNueva2" type="password" autocomplete="new-password" placeholder="Repetí la contraseña" onkeydown="if(event.key==='Enter') guardarNuevaClave()" />
+      </div>
+      <div id="msgCambiarClave" class="hint"></div>
+      <div style="display:flex; gap:8px; justify-content:flex-end; margin-top:14px;">
+        <button type="button" class="btn-secondary" onclick="cerrarModalClave()">Cancelar</button>
+        <button id="btnGuardarClave" type="button" class="btn-success" onclick="guardarNuevaClave()">Guardar</button>
+      </div>
+    </div>
+  </div>
+
   <div id="areaImpresion" aria-hidden="true"></div>
 
   <script>
@@ -649,6 +676,7 @@
 
       document.getElementById('gateLogin').style.display = 'none';
       document.getElementById('barraTabs').style.display = 'flex';
+      document.getElementById('btnCambiarClave').style.display = 'inline-block';
       document.getElementById('btnCerrarSesion').style.display = 'inline-block';
 
       const badge = document.getElementById('badgeRol');
@@ -682,8 +710,58 @@
       return true;
     }
 
+    function abrirModalClave() {
+      document.getElementById('claveNueva1').value = '';
+      document.getElementById('claveNueva2').value = '';
+      const msgEl = document.getElementById('msgCambiarClave');
+      msgEl.className = 'hint';
+      msgEl.textContent = '';
+      document.getElementById('modalClave').classList.add('show');
+      setTimeout(() => document.getElementById('claveNueva1').focus(), 50);
+    }
+
+    function cerrarModalClave() {
+      document.getElementById('modalClave').classList.remove('show');
+    }
+
+    async function guardarNuevaClave() {
+      const p1 = document.getElementById('claveNueva1').value;
+      const p2 = document.getElementById('claveNueva2').value;
+      const msgEl = document.getElementById('msgCambiarClave');
+      const btn = document.getElementById('btnGuardarClave');
+
+      if (!p1 || p1.length < 6) {
+        msgEl.className = 'hint err-txt';
+        msgEl.textContent = 'La contraseña debe tener al menos 6 caracteres.';
+        return;
+      }
+      if (p1 !== p2) {
+        msgEl.className = 'hint err-txt';
+        msgEl.textContent = 'Las contraseñas no coinciden.';
+        return;
+      }
+
+      btn.disabled = true;
+      msgEl.className = 'hint';
+      msgEl.textContent = 'Actualizando contraseña...';
+
+      const { error } = await db.auth.updateUser({ password: p1 });
+      btn.disabled = false;
+
+      if (error) {
+        msgEl.className = 'hint err-txt';
+        msgEl.textContent = 'Error al cambiar la contraseña: ' + error.message;
+        return;
+      }
+
+      msgEl.className = 'hint ok-txt';
+      msgEl.textContent = 'Contraseña actualizada correctamente ✓';
+      setTimeout(() => cerrarModalClave(), 1200);
+    }
+
     async function cerrarSesion() {
       await db.auth.signOut();
+      cerrarModalClave();
       rolActivo = null;
       usuarioActivo = null;
       adminIdActual = null;
@@ -691,6 +769,7 @@
       pedidosCache = [];
       document.querySelectorAll('.panel').forEach(p => p.classList.remove('active'));
       document.getElementById('barraTabs').style.display = 'none';
+      document.getElementById('btnCambiarClave').style.display = 'none';
       document.getElementById('btnCerrarSesion').style.display = 'none';
       document.getElementById('badgeRol').textContent = 'Sin sesión';
       document.getElementById('loginPassword').value = '';
