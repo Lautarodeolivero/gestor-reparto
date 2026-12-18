@@ -37,6 +37,12 @@
     .tab:hover { color: var(--mo-rojo); background: #fff5f5; }
     .tab.active { background: var(--mo-blanco); color: var(--mo-rojo); border-bottom: 3px solid var(--mo-rojo); }
 
+    .sync-banner { display: none; padding: 10px 20px; font-size: 0.85rem; font-weight: 700; align-items: center; justify-content: space-between; gap: 10px; border-bottom: 1px solid var(--mo-borde); }
+    .sync-banner.show { display: flex; }
+    .sync-banner.loading { background: #fef9c3; color: #854d0e; border-bottom-color: #fde047; }
+    .sync-banner.done { background: #dcfce7; color: #166534; border-bottom-color: #86efac; }
+    .sync-close { background: transparent; color: inherit; border: none; font-size: 0.9rem; padding: 2px 6px; cursor: pointer; font-weight: 800; }
+
     .panel { display: none; padding: 20px; }
     .panel.active { display: block; }
     .grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(160px, 1fr)); gap: 12px; margin-bottom: 14px; }
@@ -174,6 +180,12 @@
       <button id="tabBtnAdmin" class="tab" onclick="showTab('admin', this)">2. Administrador (Rentabilidad)</button>
       <button id="tabBtnArmador" class="tab" onclick="showTab('armador', this)">3. Armador (Aprobados)</button>
       <button id="tabBtnMaestros" class="tab" onclick="showTab('maestros', this)">4. Clientes y Precios (.xlsx)</button>
+    </div>
+
+    <!-- AVISO DE CARGA DE DATOS -->
+    <div id="bannerCarga" class="sync-banner" role="status" aria-live="polite">
+      <span id="txtBannerCarga">⏳ Cargando datos desde Supabase...</span>
+      <button type="button" class="sync-close" onclick="ocultarAvisoCarga()" title="Cerrar aviso">✕</button>
     </div>
 
     <!-- 1. EQUIPO -->
@@ -558,6 +570,32 @@
     let armadorIdActual = null;
     let rolActivo = null;
     let usuarioActivo = null;
+    let timerBannerCarga = null;
+
+    function mostrarAvisoCarga(tipo, texto, autoOcultarMs = 0) {
+      const banner = document.getElementById('bannerCarga');
+      const txt = document.getElementById('txtBannerCarga');
+      if (!banner || !txt) return;
+      if (timerBannerCarga) {
+        clearTimeout(timerBannerCarga);
+        timerBannerCarga = null;
+      }
+      txt.textContent = texto;
+      banner.classList.remove('loading', 'done');
+      banner.classList.add('show', tipo);
+      if (autoOcultarMs > 0) {
+        timerBannerCarga = setTimeout(() => ocultarAvisoCarga(), autoOcultarMs);
+      }
+    }
+
+    function ocultarAvisoCarga() {
+      const banner = document.getElementById('bannerCarga');
+      if (banner) banner.classList.remove('show', 'loading', 'done');
+      if (timerBannerCarga) {
+        clearTimeout(timerBannerCarga);
+        timerBannerCarga = null;
+      }
+    }
 
     function normCod(v) {
       return String(v ?? '').trim();
@@ -751,8 +789,7 @@
         showTab('admin', tabAdmin);
       }
 
-      await cargarMaestrosNube();
-      await cargarPedidosDesdeNube();
+      await Promise.all([cargarMaestrosNube(), cargarPedidosDesdeNube()]);
       return true;
     }
 
@@ -808,6 +845,7 @@
     async function cerrarSesion() {
       await db.auth.signOut();
       cerrarModalClave();
+      ocultarAvisoCarga();
       rolActivo = null;
       usuarioActivo = null;
       adminIdActual = null;
@@ -854,10 +892,19 @@
     }
 
     async function cargarMaestrosNube() {
-      const cliData = await traerTodosLosRegistros('clientes', 'entidad', true);
+      mostrarAvisoCarga('loading', '⏳ Cargando artículos y clientes desde Supabase...');
+      const selArt = document.getElementById('artSelector');
+      if (selArt && !articulosLista.length) {
+        selArt.innerHTML = '<option value="">⏳ Cargando artículos...</option>';
+      }
+
+      const [cliData, artData] = await Promise.all([
+        traerTodosLosRegistros('clientes', 'entidad', true),
+        traerTodosLosRegistros('articulos', 'cod', true)
+      ]);
+
       clientesMap = new Map(cliData.map(c => [normCod(c.entidad), c]));
 
-      const artData = await traerTodosLosRegistros('articulos', 'cod', true);
       articulosMap = new Map();
       const mapaUnicoArt = new Map();
 
@@ -885,6 +932,12 @@
       buscarCliente();
       renderAdminPreciosEditables();
       renderConsultaPrecios();
+
+      mostrarAvisoCarga(
+        'done',
+        `✅ Listo: ${articulosLista.length.toLocaleString('es-AR')} artículos y ${clientesMap.size.toLocaleString('es-AR')} clientes cargados.`,
+        5000
+      );
     }
 
     function renderConsultaPrecios() {
@@ -1277,8 +1330,10 @@
     }
 
     async function cargarPedidosDesdeNube() {
-      const peds = await traerTodosLosRegistros('pedidos', 'creado_en', false);
-      const items = await traerTodosLosRegistros('pedido_items', 'id', true);
+      const [peds, items] = await Promise.all([
+        traerTodosLosRegistros('pedidos', 'creado_en', false),
+        traerTodosLosRegistros('pedido_items', 'id', true)
+      ]);
       const mapItems = new Map();
       items.forEach(it => {
         if (!mapItems.has(it.pedido_id)) mapItems.set(it.pedido_id, []);
