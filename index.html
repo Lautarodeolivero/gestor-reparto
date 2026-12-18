@@ -37,11 +37,12 @@
     .tab:hover { color: var(--mo-rojo); background: #fff5f5; }
     .tab.active { background: var(--mo-blanco); color: var(--mo-rojo); border-bottom: 3px solid var(--mo-rojo); }
 
-    .sync-banner { display: none; padding: 10px 20px; font-size: 0.85rem; font-weight: 700; align-items: center; justify-content: space-between; gap: 10px; border-bottom: 1px solid var(--mo-borde); }
-    .sync-banner.show { display: flex; }
-    .sync-banner.loading { background: #fef9c3; color: #854d0e; border-bottom-color: #fde047; }
-    .sync-banner.done { background: #dcfce7; color: #166534; border-bottom-color: #86efac; }
-    .sync-close { background: transparent; color: inherit; border: none; font-size: 0.9rem; padding: 2px 6px; cursor: pointer; font-weight: 800; }
+    .load-bar { display: none; padding: 9px 18px; font-size: 0.84rem; font-weight: 700; align-items: center; justify-content: space-between; gap: 10px; border-bottom: 1px solid var(--mo-borde); }
+    .load-bar.show { display: flex; }
+    .load-bar.loading { background: #fef9c3; color: #854d0e; border-bottom-color: #fde047; }
+    .load-bar.done { background: #dcfce7; color: #166534; border-bottom-color: #86efac; }
+    .load-bar.error { background: #fee2e2; color: #991b1b; border-bottom-color: #fca5a5; }
+    .load-bar-close { background: transparent; border: none; color: inherit; font-weight: 800; cursor: pointer; padding: 2px 6px; font-size: 0.9rem; }
 
     .panel { display: none; padding: 20px; }
     .panel.active { display: block; }
@@ -78,6 +79,7 @@
     .warn { background: #fef9c3; color: #854d0e; }
     .bad { background: #fee2e2; color: #991b1b; }
     .pend { background: #ffedd5; color: #9a3412; }
+    .salon { background: #dbeafe; color: #1e40af; }
     .hint { font-size: 0.82rem; color: #71717a; margin-top: 6px; word-break: break-word; }
     .err-txt { color: #dc2626; font-weight: 700; }
     .ok-txt { color: #16a34a; font-weight: 700; }
@@ -101,7 +103,7 @@
     .modal-card h3 { margin: 0 0 6px; color: var(--mo-rojo); }
 
     @media (max-width: 640px) {
-      .grid > div[style*="span 2"] { grid-column: span 1 !important; }
+      .grid > div[style*="span 2"], .filter-grid > div[style*="span 2"] { grid-column: span 1 !important; }
       body { padding: 8px; }
       header { padding: 12px 14px; }
       .panel { padding: 14px 12px; }
@@ -176,16 +178,16 @@
     <!-- PESTAÑAS SEGÚN ROL -->
     <div id="barraTabs" class="tabs" style="display:none;">
       <button id="tabBtnCarga" class="tab" onclick="showTab('carga', this)">1. Carga de Pedido (Equipo)</button>
-      <button id="tabBtnPrecios" class="tab" onclick="showTab('consultaPrecios', this)">📋 Consulta de Precios</button>
+      <button id="tabBtnConsulta" class="tab" onclick="showTab('consulta', this)">📋 Consulta de Precios</button>
       <button id="tabBtnAdmin" class="tab" onclick="showTab('admin', this)">2. Administrador (Rentabilidad)</button>
       <button id="tabBtnArmador" class="tab" onclick="showTab('armador', this)">3. Armador (Aprobados)</button>
       <button id="tabBtnMaestros" class="tab" onclick="showTab('maestros', this)">4. Clientes y Precios (.xlsx)</button>
     </div>
 
-    <!-- AVISO DE CARGA DE DATOS -->
-    <div id="bannerCarga" class="sync-banner" role="status" aria-live="polite">
-      <span id="txtBannerCarga">⏳ Cargando datos desde Supabase...</span>
-      <button type="button" class="sync-close" onclick="ocultarAvisoCarga()" title="Cerrar aviso">✕</button>
+    <!-- BARRA DE ESTADO DE CARGA EN VIVO -->
+    <div id="barraCargaNube" class="load-bar">
+      <span id="txtBarraCargaNube">⏳ Cargando datos desde Supabase...</span>
+      <button type="button" class="load-bar-close" onclick="ocultarBarraCarga()" title="Cerrar aviso">✕</button>
     </div>
 
     <!-- 1. EQUIPO -->
@@ -207,6 +209,14 @@
         <div>
           <label>Vendedor / Quién carga</label>
           <input id="pedOperador" type="text" placeholder="Ej: Claudio" />
+        </div>
+        <div>
+          <label>Modalidad del Pedido</label>
+          <select id="pedModalidad" onchange="alCambiarModalidadPedido()">
+            <option value="REPARTO">🚚 Reparto (+5%)</option>
+            <option value="SALON">🏪 Salón (sin recargo)</option>
+          </select>
+          <div id="modMsg" class="hint">Precios de Reparto (lista vigente).</div>
         </div>
         <div style="padding-top:22px;">
           <button type="button" class="btn-outline" style="width:100%;" onclick="toggleNuevoCliente()">+ Cliente nuevo</button>
@@ -254,7 +264,9 @@
       </div>
 
       <div class="summary-box">
-        <div><strong>Total Estimado:</strong> $<span id="totVentaEquipo">0.00</span></div>
+        <div>
+          <strong>Total Estimado (<span id="lblModalidadTotal">Reparto</span>):</strong> $<span id="totVentaEquipo">0.00</span>
+        </div>
         <div style="display:flex; gap:10px; flex-wrap:wrap;">
           <button type="button" class="btn-success" onclick="guardarPedidoEnNube()">📤 Enviar pedido y copiar WhatsApp</button>
           <button type="button" class="btn-danger" onclick="limpiarPedido()">Limpiar</button>
@@ -273,24 +285,31 @@
       </div>
     </div>
 
-    <!-- CONSULTA DE PRECIOS POR ESCALA (EQUIPO / ADMIN) -->
-    <div id="consultaPrecios" class="panel">
+    <!-- CONSULTA DE PRECIOS POR ESCALA -->
+    <div id="consulta" class="panel">
       <div class="filter-bar">
         <div class="filter-grid">
           <div style="grid-column: span 2;">
             <label>Buscar artículo (COD o Nombre)</label>
-            <input id="consultaPrecioBuscar" type="text" placeholder="Ej: 16378 o Gaseosa..." oninput="renderConsultaPrecios()" />
+            <input id="consultaFiltroTexto" type="text" placeholder="Ej: 16378 o Gaseosa..." oninput="renderConsultaPrecios()" />
           </div>
           <div>
-            <label>Filtro de escalas</label>
-            <select id="consultaPrecioFiltro" onchange="renderConsultaPrecios()">
-              <option value="TODOS">Todos los artículos</option>
-              <option value="CON_ESCALA">Solo con escala / precio especial</option>
+            <label>Lista a consultar</label>
+            <select id="consultaModalidad" onchange="renderConsultaPrecios()">
+              <option value="REPARTO">🚚 Reparto (+5%)</option>
+              <option value="SALON">🏪 Salón (sin recargo)</option>
             </select>
           </div>
-          <div style="display:flex; gap:8px; align-items:center;">
-            <button type="button" class="btn-secondary" onclick="document.getElementById('consultaPrecioBuscar').value='';document.getElementById('consultaPrecioFiltro').value='TODOS';renderConsultaPrecios();">Limpiar</button>
-            <span id="consultaPrecioCount" class="badge pend">0 art.</span>
+          <div>
+            <label>Mostrar</label>
+            <select id="consultaFiltroEscala" onchange="renderConsultaPrecios()">
+              <option value="TODOS">Todos los artículos</option>
+              <option value="CON_ESCALA">Solo con escala / especial</option>
+            </select>
+          </div>
+          <div style="display:flex; align-items:center; justify-content:space-between; gap:8px;">
+            <span id="consultaCountBadge" class="badge pend">0 art.</span>
+            <button type="button" class="btn-secondary" onclick="limpiarFiltrosConsulta()">Limpiar</button>
           </div>
         </div>
       </div>
@@ -302,11 +321,11 @@
               <th>COD</th>
               <th>NOMBRE</th>
               <th>UXB</th>
-              <th>Precio Lista</th>
-              <th>Escala 2 (Unid. / $)</th>
-              <th>Escala 3 (Unid. / $)</th>
-              <th>Precio Especial (Unid. / $)</th>
-              <th id="thAccionConsulta">Acción</th>
+              <th id="thConsultaLista">Precio Lista (Reparto)</th>
+              <th>Escala 2</th>
+              <th>Escala 3</th>
+              <th>Precio Especial</th>
+              <th>Acción</th>
             </tr>
           </thead>
           <tbody id="tablaConsultaPrecios"></tbody>
@@ -333,6 +352,14 @@
           <div>
             <label>Vendedor / Operador</label>
             <input id="adminFiltroOperador" type="text" placeholder="Ej: Claudio" oninput="renderAdmin()" />
+          </div>
+          <div>
+            <label>Modalidad</label>
+            <select id="adminFiltroModalidad" onchange="renderAdmin()">
+              <option value="TODOS">Todas</option>
+              <option value="REPARTO">🚚 Reparto</option>
+              <option value="SALON">🏪 Salón</option>
+            </select>
           </div>
           <div>
             <label>Estado</label>
@@ -374,7 +401,7 @@
       <div class="table-wrap">
         <table>
           <thead>
-            <tr><th>Fecha / Hora</th><th>ENTIDAD</th><th>NOMBRE</th><th>Operador</th><th>Falt.</th><th>Venta</th><th>Costo</th><th>Ganancia</th><th>Margen %</th><th>Estado</th><th>Armado</th><th>Acción</th></tr>
+            <tr><th>Fecha / Hora</th><th>Modalidad</th><th>ENTIDAD</th><th>NOMBRE</th><th>Operador</th><th>Falt.</th><th>Venta</th><th>Costo</th><th>Ganancia</th><th>Margen %</th><th>Estado</th><th>Armado</th><th>Acción</th></tr>
           </thead>
           <tbody id="tablaAdmin"></tbody>
         </table>
@@ -422,6 +449,14 @@
             <input id="armFiltroCliente" type="text" placeholder="Ej: 199656 o Pérez" oninput="renderArmador()" />
           </div>
           <div>
+            <label>Modalidad</label>
+            <select id="armFiltroModalidad" onchange="renderArmador()">
+              <option value="TODOS">Todas</option>
+              <option value="REPARTO">🚚 Reparto</option>
+              <option value="SALON">🏪 Salón</option>
+            </select>
+          </div>
+          <div>
             <label>Estado de armado</label>
             <select id="filtroArmador" onchange="renderArmador()">
               <option value="PENDIENTES">Aprobados pendientes de armar</option>
@@ -447,7 +482,7 @@
       <div class="table-wrap">
         <table>
           <thead>
-            <tr><th>Fecha / Hora</th><th>ENTIDAD</th><th>NOMBRE</th><th>DIRECCIÓN</th><th>Faltantes</th><th>Estado Armado</th><th>Acción</th></tr>
+            <tr><th>Fecha / Hora</th><th>Modalidad</th><th>ENTIDAD</th><th>NOMBRE</th><th>DIRECCIÓN</th><th>Faltantes</th><th>Estado Armado</th><th>Acción</th></tr>
           </thead>
           <tbody id="tablaArmador"></tbody>
         </table>
@@ -492,8 +527,8 @@
 
       <hr style="border:none; border-top:1px solid var(--mo-borde); margin:20px 0;" />
 
-      <h3>Control de Precio Especial por Artículo</h3>
-      <p class="hint">Definí un precio especial y la cantidad mínima (en unidades). Al cargar el pedido, si el vendedor alcanza esa cantidad, se aplica automáticamente sin que pueda modificarlo.</p>
+      <h3>Control de Precio Especial por Artículo (Solo Reparto)</h3>
+      <p class="hint">Definí un precio especial y la cantidad mínima (en unidades). Al cargar un pedido de <strong>Reparto</strong>, si el vendedor alcanza esa cantidad, se aplica automáticamente sin que pueda modificarlo. En <strong>Salón</strong> no se aplica.</p>
       <div class="filter-bar">
         <div class="filter-grid">
           <div style="grid-column: span 2;">
@@ -518,7 +553,7 @@
             <tr>
               <th>COD</th>
               <th>NOMBRE</th>
-              <th>Precio Lista</th>
+              <th>Precio Lista (Reparto)</th>
               <th>Precio Especial ($)</th>
               <th>Cant. Mín. (Unid.)</th>
               <th>Estado</th>
@@ -558,6 +593,7 @@
     const SUPABASE_URL = 'https://hnowpfxwahulampujctu.supabase.co';
     const SUPABASE_KEY = 'sb_publishable_2DdvvBae-l9DKo2_tXdf3A_ot3cxUzW';
     const DOMINIO_INTERNO = 'maxiofertas.local';
+    const FACTOR_RECARGO_REPARTO = 1.05;
 
     const db = window.supabase.createClient(SUPABASE_URL, SUPABASE_KEY);
 
@@ -570,35 +606,33 @@
     let armadorIdActual = null;
     let rolActivo = null;
     let usuarioActivo = null;
-    let timerBannerCarga = null;
-
-    function mostrarAvisoCarga(tipo, texto, autoOcultarMs = 0) {
-      const banner = document.getElementById('bannerCarga');
-      const txt = document.getElementById('txtBannerCarga');
-      if (!banner || !txt) return;
-      if (timerBannerCarga) {
-        clearTimeout(timerBannerCarga);
-        timerBannerCarga = null;
-      }
-      txt.textContent = texto;
-      banner.classList.remove('loading', 'done');
-      banner.classList.add('show', tipo);
-      if (autoOcultarMs > 0) {
-        timerBannerCarga = setTimeout(() => ocultarAvisoCarga(), autoOcultarMs);
-      }
-    }
-
-    function ocultarAvisoCarga() {
-      const banner = document.getElementById('bannerCarga');
-      if (banner) banner.classList.remove('show', 'loading', 'done');
-      if (timerBannerCarga) {
-        clearTimeout(timerBannerCarga);
-        timerBannerCarga = null;
-      }
-    }
+    let cargandoMaestros = false;
+    let timerOcultarBarra = null;
 
     function normCod(v) {
       return String(v ?? '').trim();
+    }
+
+    function normModalidad(v) {
+      return String(v || 'REPARTO').trim().toUpperCase() === 'SALON' ? 'SALON' : 'REPARTO';
+    }
+
+    function etiquetaModalidad(v) {
+      return normModalidad(v) === 'SALON' ? 'Salón' : 'Reparto';
+    }
+
+    function badgeModalidad(v) {
+      return normModalidad(v) === 'SALON'
+        ? '<span class="badge salon">🏪 Salón</span>'
+        : '<span class="badge pend">🚚 Reparto</span>';
+    }
+
+    function precioSegunModalidad(precioBase, modalidad) {
+      const p = num(precioBase);
+      if (p <= 0) return 0;
+      return normModalidad(modalidad) === 'SALON'
+        ? Number((p / FACTOR_RECARGO_REPARTO).toFixed(4))
+        : p;
     }
 
     function usuarioAEmail(usuarioRaw) {
@@ -634,6 +668,26 @@
       const partes = f ? f.split('-') : [];
       const fechaCorta = partes.length === 3 ? `${partes[2]}/${partes[1]}` : '';
       return [fechaCorta, p.hora].filter(Boolean).join(' ');
+    }
+
+    function mostrarBarraCarga(tipo, mensaje, autoOcultarMs = 0) {
+      const bar = document.getElementById('barraCargaNube');
+      const txt = document.getElementById('txtBarraCargaNube');
+      if (!bar || !txt) return;
+      if (timerOcultarBarra) {
+        clearTimeout(timerOcultarBarra);
+        timerOcultarBarra = null;
+      }
+      bar.className = `load-bar show ${tipo}`;
+      txt.textContent = mensaje;
+      if (autoOcultarMs > 0) {
+        timerOcultarBarra = setTimeout(() => ocultarBarraCarga(), autoOcultarMs);
+      }
+    }
+
+    function ocultarBarraCarga() {
+      const bar = document.getElementById('barraCargaNube');
+      if (bar) bar.classList.remove('show');
     }
 
     async function traerTodosLosRegistros(tabla, ordenCol, ascendente = true) {
@@ -761,13 +815,13 @@
 
       const badge = document.getElementById('badgeRol');
       const tabCarga = document.getElementById('tabBtnCarga');
-      const tabPrecios = document.getElementById('tabBtnPrecios');
+      const tabConsulta = document.getElementById('tabBtnConsulta');
       const tabAdmin = document.getElementById('tabBtnAdmin');
       const tabArmador = document.getElementById('tabBtnArmador');
       const tabMaestros = document.getElementById('tabBtnMaestros');
 
       tabCarga.style.display = 'none';
-      tabPrecios.style.display = 'none';
+      tabConsulta.style.display = 'none';
       tabAdmin.style.display = 'none';
       tabArmador.style.display = 'none';
       tabMaestros.style.display = 'none';
@@ -775,7 +829,7 @@
       if (rolActivo === 'equipo') {
         badge.textContent = `${perfil.usuario} · Equipo`;
         tabCarga.style.display = 'inline-block';
-        tabPrecios.style.display = 'inline-block';
+        tabConsulta.style.display = 'inline-block';
         showTab('carga', tabCarga);
       } else if (rolActivo === 'armador') {
         badge.textContent = `${perfil.usuario} · Armador`;
@@ -784,12 +838,26 @@
       } else if (rolActivo === 'admin') {
         badge.textContent = `${perfil.usuario} · Admin`;
         tabAdmin.style.display = 'inline-block';
-        tabPrecios.style.display = 'inline-block';
+        tabConsulta.style.display = 'inline-block';
         tabMaestros.style.display = 'inline-block';
         showTab('admin', tabAdmin);
       }
 
-      await Promise.all([cargarMaestrosNube(), cargarPedidosDesdeNube()]);
+      mostrarBarraCarga('loading', '⏳ Cargando artículos, clientes y pedidos desde Supabase...');
+      cargandoMaestros = true;
+      filtrarSelectorArticulo();
+      try {
+        await Promise.all([cargarMaestrosNube(), cargarPedidosDesdeNube()]);
+        mostrarBarraCarga(
+          'done',
+          `✅ Listo: ${articulosLista.length.toLocaleString('es-AR')} artículos y ${clientesMap.size.toLocaleString('es-AR')} clientes cargados.`,
+          5000
+        );
+      } catch (e) {
+        mostrarBarraCarga('error', '⚠️ Hubo un error cargando datos desde Supabase. Recargá la página.');
+      } finally {
+        cargandoMaestros = false;
+      }
       return true;
     }
 
@@ -845,7 +913,7 @@
     async function cerrarSesion() {
       await db.auth.signOut();
       cerrarModalClave();
-      ocultarAvisoCarga();
+      ocultarBarraCarga();
       rolActivo = null;
       usuarioActivo = null;
       adminIdActual = null;
@@ -863,8 +931,7 @@
 
     function showTab(id, btn) {
       if ((id === 'admin' || id === 'maestros') && rolActivo !== 'admin') return;
-      if (id === 'carga' && rolActivo !== 'equipo' && rolActivo !== 'admin') return;
-      if (id === 'consultaPrecios' && rolActivo !== 'equipo' && rolActivo !== 'admin') return;
+      if ((id === 'carga' || id === 'consulta') && rolActivo !== 'equipo' && rolActivo !== 'admin') return;
       if (id === 'armador' && rolActivo !== 'armador' && rolActivo !== 'admin') return;
 
       document.querySelectorAll('.panel').forEach(p => p.classList.remove('active'));
@@ -873,7 +940,7 @@
       if (btn) btn.classList.add('active');
       if (id === 'admin' || id === 'armador') cargarPedidosDesdeNube();
       if (id === 'maestros') renderAdminPreciosEditables();
-      if (id === 'consultaPrecios') renderConsultaPrecios();
+      if (id === 'consulta') renderConsultaPrecios();
     }
 
     async function iniciar() {
@@ -892,19 +959,12 @@
     }
 
     async function cargarMaestrosNube() {
-      mostrarAvisoCarga('loading', '⏳ Cargando artículos y clientes desde Supabase...');
-      const selArt = document.getElementById('artSelector');
-      if (selArt && !articulosLista.length) {
-        selArt.innerHTML = '<option value="">⏳ Cargando artículos...</option>';
-      }
-
       const [cliData, artData] = await Promise.all([
         traerTodosLosRegistros('clientes', 'entidad', true),
         traerTodosLosRegistros('articulos', 'cod', true)
       ]);
 
       clientesMap = new Map(cliData.map(c => [normCod(c.entidad), c]));
-
       articulosMap = new Map();
       const mapaUnicoArt = new Map();
 
@@ -927,84 +987,12 @@
       });
 
       articulosLista = Array.from(mapaUnicoArt.values());
+      cargandoMaestros = false;
 
       filtrarSelectorArticulo();
       buscarCliente();
       renderAdminPreciosEditables();
       renderConsultaPrecios();
-
-      mostrarAvisoCarga(
-        'done',
-        `✅ Listo: ${articulosLista.length.toLocaleString('es-AR')} artículos y ${clientesMap.size.toLocaleString('es-AR')} clientes cargados.`,
-        5000
-      );
-    }
-
-    function renderConsultaPrecios() {
-      const tbody = document.getElementById('tablaConsultaPrecios');
-      const countEl = document.getElementById('consultaPrecioCount');
-      const thAccion = document.getElementById('thAccionConsulta');
-      if (!tbody) return;
-
-      const puedeCargar = rolActivo === 'equipo';
-      if (thAccion) thAccion.style.display = puedeCargar ? '' : 'none';
-
-      const q = (document.getElementById('consultaPrecioBuscar')?.value || '').trim().toLowerCase();
-      const modo = document.getElementById('consultaPrecioFiltro')?.value || 'TODOS';
-
-      const filtrados = articulosLista.filter(a => {
-        const tieneEscala2 = num(a.cant2) > 0 && num(a.precio2) > 0;
-        const tieneEscala3 = num(a.cant3) > 0 && num(a.precio3) > 0;
-        const tieneEspecial = !!a.precio_editable && num(a.precio_manual_piso) > 0;
-
-        if (modo === 'CON_ESCALA' && !tieneEscala2 && !tieneEscala3 && !tieneEspecial) return false;
-        if (!q) return true;
-        return a.cod.toLowerCase().includes(q) || String(a.nombre || '').toLowerCase().includes(q);
-      });
-
-      if (countEl) countEl.textContent = `${filtrados.length.toLocaleString()} art.`;
-
-      const limite = 150;
-      const mostrados = filtrados.slice(0, limite);
-      const colSpan = puedeCargar ? 8 : 7;
-
-      if (!mostrados.length) {
-        tbody.innerHTML = `<tr><td colspan="${colSpan}" style="text-align:center; color:#71717a;">No se encontraron artículos.</td></tr>`;
-        return;
-      }
-
-      tbody.innerHTML = mostrados.map(a => {
-        const esc2 = (num(a.cant2) > 0 && num(a.precio2) > 0)
-          ? `Desde <strong>${num(a.cant2)}</strong> u. → <strong>$${fmtPesos(a.precio2)}</strong>`
-          : '<span style="color:#a1a1aa;">—</span>';
-        const esc3 = (num(a.cant3) > 0 && num(a.precio3) > 0)
-          ? `Desde <strong>${num(a.cant3)}</strong> u. → <strong>$${fmtPesos(a.precio3)}</strong>`
-          : '<span style="color:#a1a1aa;">—</span>';
-        const esp = (a.precio_editable && num(a.precio_manual_piso) > 0)
-          ? `<span class="badge ok">⭐ Desde ${num(a.cant_min_precio_manual)} u. → $${fmtPesos(a.precio_manual_piso)}</span>`
-          : '<span style="color:#a1a1aa;">—</span>';
-
-        return `<tr>
-          <td><strong>${escHtml(a.cod)}</strong></td>
-          <td>${escHtml(a.nombre)}</td>
-          <td>${Math.max(1, num(a.uxb) || 1)}</td>
-          <td><strong>$${fmtPesos(a.precio_uni)}</strong></td>
-          <td>${esc2}</td>
-          <td>${esc3}</td>
-          <td>${esp}</td>
-          ${puedeCargar ? `<td><button type="button" class="btn-primary" style="padding:4px 9px; font-size:0.78rem;" onclick="usarEnPedido('${escHtml(a.cod)}')">+ Pedido</button></td>` : ''}
-        </tr>`;
-      }).join('') + (filtrados.length > limite
-        ? `<tr><td colspan="${colSpan}" style="text-align:center; color:#71717a;">Mostrando ${limite} de ${filtrados.length.toLocaleString()} resultados. Escribí más letras o el COD para filtrar.</td></tr>`
-        : '');
-    }
-
-    function usarEnPedido(cod) {
-      document.getElementById('artCodigo').value = cod;
-      filtrarSelectorArticulo();
-      alCambiarParametros();
-      showTab('carga', document.getElementById('tabBtnCarga'));
-      document.getElementById('artCant').focus();
     }
 
     function renderAdminPreciosEditables() {
@@ -1084,6 +1072,127 @@
       renderConsultaPrecios();
     }
 
+    function limpiarFiltrosConsulta() {
+      document.getElementById('consultaFiltroTexto').value = '';
+      document.getElementById('consultaFiltroEscala').value = 'TODOS';
+      renderConsultaPrecios();
+    }
+
+    function renderConsultaPrecios() {
+      const tbody = document.getElementById('tablaConsultaPrecios');
+      const countEl = document.getElementById('consultaCountBadge');
+      const thLista = document.getElementById('thConsultaLista');
+      if (!tbody) return;
+
+      const modalidad = normModalidad(document.getElementById('consultaModalidad')?.value);
+      const esSalon = modalidad === 'SALON';
+      if (thLista) thLista.textContent = esSalon ? 'Precio Lista (Salón)' : 'Precio Lista (Reparto)';
+
+      const q = (document.getElementById('consultaFiltroTexto')?.value || '').trim().toLowerCase();
+      const soloEscala = document.getElementById('consultaFiltroEscala')?.value === 'CON_ESCALA';
+
+      const filtrados = articulosLista.filter(a => {
+        const tieneEsc2 = num(a.cant2) > 0 && num(a.precio2) > 0;
+        const tieneEsc3 = num(a.cant3) > 0 && num(a.precio3) > 0;
+        const tieneEsp = !esSalon && !!a.precio_editable && num(a.precio_manual_piso) > 0;
+        if (soloEscala && !tieneEsc2 && !tieneEsc3 && !tieneEsp) return false;
+        if (!q) return true;
+        return a.cod.toLowerCase().includes(q) || String(a.nombre || '').toLowerCase().includes(q);
+      });
+
+      if (countEl) countEl.textContent = `${filtrados.length.toLocaleString('es-AR')} art.`;
+
+      if (cargandoMaestros && !articulosLista.length) {
+        tbody.innerHTML = '<tr><td colspan="8" style="text-align:center; color:#854d0e;">⏳ Cargando artículos desde Supabase...</td></tr>';
+        return;
+      }
+
+      const limite = 120;
+      const mostrados = filtrados.slice(0, limite);
+
+      if (!mostrados.length) {
+        tbody.innerHTML = '<tr><td colspan="8" style="text-align:center; color:#71717a;">No hay artículos que coincidan con la búsqueda.</td></tr>';
+        return;
+      }
+
+      const puedeCargar = rolActivo === 'equipo';
+
+      tbody.innerHTML = mostrados.map(a => {
+        const pLista = precioSegunModalidad(a.precio_uni, modalidad);
+        const esc2 = (num(a.cant2) > 0 && num(a.precio2) > 0)
+          ? `<strong>$${fmtPesos(precioSegunModalidad(a.precio2, modalidad))}</strong> <span class="hint">(${num(a.cant2)}+ u.)</span>`
+          : '<span style="color:#a1a1aa;">—</span>';
+        const esc3 = (num(a.cant3) > 0 && num(a.precio3) > 0)
+          ? `<strong>$${fmtPesos(precioSegunModalidad(a.precio3, modalidad))}</strong> <span class="hint">(${num(a.cant3)}+ u.)</span>`
+          : '<span style="color:#a1a1aa;">—</span>';
+
+        let espHtml = '<span style="color:#a1a1aa;">—</span>';
+        if (a.precio_editable && num(a.precio_manual_piso) > 0) {
+          espHtml = esSalon
+            ? '<span class="badge warn" title="El precio especial aplica únicamente en modalidad Reparto">Solo Reparto</span>'
+            : `<span class="badge ok">⭐ $${fmtPesos(a.precio_manual_piso)} (${num(a.cant_min_precio_manual)}+ u.)</span>`;
+        }
+
+        const btnAccion = puedeCargar
+          ? `<button type="button" class="btn-primary" style="padding:4px 9px; font-size:0.78rem;" onclick="llevarArticuloAPedido('${escHtml(a.cod)}')">+ Pedido</button>`
+          : '<span style="color:#a1a1aa;">—</span>';
+
+        return `<tr>
+          <td><strong>${escHtml(a.cod)}</strong></td>
+          <td>${escHtml(a.nombre)}</td>
+          <td>${Math.max(1, num(a.uxb) || 1)}</td>
+          <td><strong>$${fmtPesos(pLista)}</strong></td>
+          <td>${esc2}</td>
+          <td>${esc3}</td>
+          <td>${espHtml}</td>
+          <td>${btnAccion}</td>
+        </tr>`;
+      }).join('') + (filtrados.length > limite
+        ? `<tr><td colspan="8" style="text-align:center; color:#71717a;">Mostrando ${limite} de ${filtrados.length.toLocaleString('es-AR')} resultados. Refiná la búsqueda para ver más.</td></tr>`
+        : '');
+    }
+
+    function llevarArticuloAPedido(cod) {
+      if (rolActivo !== 'equipo') return;
+      const modConsulta = normModalidad(document.getElementById('consultaModalidad')?.value);
+      if (pedidoItems.length === 0) {
+        document.getElementById('pedModalidad').value = modConsulta;
+        actualizarTextoModalidadPedido();
+      }
+      showTab('carga', document.getElementById('tabBtnCarga'));
+      document.getElementById('artCodigo').value = cod;
+      alBuscarArticulo();
+      document.getElementById('artCant').focus();
+    }
+
+    function actualizarTextoModalidadPedido() {
+      const mod = normModalidad(document.getElementById('pedModalidad')?.value);
+      const msg = document.getElementById('modMsg');
+      const lbl = document.getElementById('lblModalidadTotal');
+      if (msg) {
+        msg.textContent = mod === 'SALON'
+          ? 'Precios de Salón (sin recargo del 5%; sin precio especial).'
+          : 'Precios de Reparto (lista vigente + precios especiales).';
+      }
+      if (lbl) lbl.textContent = etiquetaModalidad(mod);
+    }
+
+    function alCambiarModalidadPedido() {
+      const mod = normModalidad(document.getElementById('pedModalidad')?.value);
+      actualizarTextoModalidadPedido();
+
+      if (pedidoItems.length > 0) {
+        pedidoItems = pedidoItems.map(it => {
+          const art = buscarArticuloPorCod(it.cod);
+          if (!art) return it;
+          const res = resolverPrecioVenta(art, it.unidSale, mod);
+          return { ...it, precio_unit: res.precio };
+        });
+        renderPedidoEquipo();
+      }
+      alCambiarParametros();
+    }
+
     function alBuscarArticulo() {
       filtrarSelectorArticulo();
       alCambiarParametros();
@@ -1093,6 +1202,10 @@
       const qRaw = normCod(document.getElementById('artCodigo').value);
       const q = qRaw.toLowerCase();
       const sel = document.getElementById('artSelector');
+      if (cargandoMaestros && !articulosLista.length) {
+        sel.innerHTML = '<option value="">⏳ Cargando artículos...</option>';
+        return;
+      }
       const exacto = buscarArticuloPorCod(qRaw);
       const codExacto = exacto ? exacto.cod : '';
       const coincidencias = q
@@ -1160,10 +1273,33 @@
       toggleNuevoCliente(false);
     }
 
-    function resolverPrecioEscala(art, unidRef) {
-      if (num(art.cant3) > 0 && unidRef >= num(art.cant3) && num(art.precio3) > 0) return num(art.precio3);
-      if (num(art.cant2) > 0 && unidRef >= num(art.cant2) && num(art.precio2) > 0) return num(art.precio2);
-      return num(art.precio_uni);
+    function resolverPrecioEscala(art, unidRef, modalidad = 'REPARTO') {
+      let base = num(art.precio_uni);
+      if (num(art.cant3) > 0 && unidRef >= num(art.cant3) && num(art.precio3) > 0) {
+        base = num(art.precio3);
+      } else if (num(art.cant2) > 0 && unidRef >= num(art.cant2) && num(art.precio2) > 0) {
+        base = num(art.precio2);
+      }
+      return precioSegunModalidad(base, modalidad);
+    }
+
+    function resolverPrecioVenta(art, unidRef, modalidad = 'REPARTO') {
+      const esReparto = normModalidad(modalidad) === 'REPARTO';
+      const editable = !!art.precio_editable;
+      const piso = num(art.precio_manual_piso);
+      const cantMin = num(art.cant_min_precio_manual);
+      const cumpleEspecial = esReparto && editable && piso > 0 && unidRef >= cantMin;
+
+      if (cumpleEspecial) {
+        return { precio: piso, esEspecial: true, editable, piso, cantMin };
+      }
+      return {
+        precio: resolverPrecioEscala(art, unidRef, modalidad),
+        esEspecial: false,
+        editable,
+        piso,
+        cantMin
+      };
     }
 
     function buscarArticuloPorCod(rawCod) {
@@ -1179,6 +1315,7 @@
       const cod = normCod(document.getElementById('artCodigo').value);
       const art = buscarArticuloPorCod(cod);
       const precioEl = document.getElementById('artPrecio');
+      const modalidad = normModalidad(document.getElementById('pedModalidad')?.value);
       precioEl.readOnly = true;
 
       if (!art) {
@@ -1189,32 +1326,32 @@
           if (cantCoinc > 0) {
             document.getElementById('artInfo').textContent = `Encontramos ${cantCoinc} coincidencia(s). Elegí el artículo en el desplegable.`;
           } else {
-            document.getElementById('artInfo').innerHTML = `<span class="err-txt">No se encontró "${cod}" en artículos.</span>`;
+            document.getElementById('artInfo').innerHTML = `<span class="err-txt">No se encontró "${escHtml(cod)}" en artículos.</span>`;
           }
         } else {
           document.getElementById('artInfo').textContent = 'Escribí el COD exacto o buscá por nombre y elegilo en el desplegable.';
         }
         return;
       }
+
       const uxb = Math.max(1, num(art.uxb) || 1);
       document.getElementById('artUxb').value = uxb;
       const tipo = document.getElementById('artTipo').value;
       const cant = num(document.getElementById('artCant').value);
       const totalUnid = calcUnid(cant, tipo, uxb);
 
-      const editable = !!art.precio_editable;
-      const piso = num(art.precio_manual_piso);
-      const cantMin = num(art.cant_min_precio_manual);
-      const cumpleMinimo = editable && piso > 0 && totalUnid >= cantMin;
+      const res = resolverPrecioVenta(art, totalUnid, modalidad);
+      precioEl.value = res.precio;
 
-      precioEl.value = cumpleMinimo ? piso : resolverPrecioEscala(art, totalUnid);
-
-      let extraInfo = '';
-      if (cumpleMinimo) {
-        extraInfo = ` | ⭐ Precio especial aplicado ($${fmtPesos(piso)} desde ${cantMin} unid.)`;
-      } else if (editable && piso > 0 && cantMin > 0) {
-        extraInfo = ` | 🔒 Precio especial ($${fmtPesos(piso)}) disponible desde ${cantMin} unid.`;
+      let extraInfo = ` | ${etiquetaModalidad(modalidad)}`;
+      if (res.esEspecial) {
+        extraInfo += ` | ⭐ Precio especial aplicado ($${fmtPesos(res.piso)} desde ${res.cantMin} unid.)`;
+      } else if (modalidad === 'REPARTO' && res.editable && res.piso > 0 && res.cantMin > 0) {
+        extraInfo += ` | 🔒 Precio especial ($${fmtPesos(res.piso)}) disponible desde ${res.cantMin} unid.`;
+      } else if (modalidad === 'SALON' && res.editable && res.piso > 0) {
+        extraInfo += ' | ℹ️ Precio especial solo aplica en Reparto';
       }
+
       document.getElementById('artInfo').textContent =
         `${art.cod} — ${art.nombre} | UXB: ${uxb} | Total: ${totalUnid} unid.${extraInfo}`;
     }
@@ -1227,15 +1364,23 @@
       const cant = num(document.getElementById('artCant').value);
       const faltante = 0;
       const unidSale = calcUnid(cant, tipo, uxb);
+      const modalidad = normModalidad(document.getElementById('pedModalidad')?.value);
 
-      const editable = !!art.precio_editable;
-      const piso = num(art.precio_manual_piso);
-      const cantMin = num(art.cant_min_precio_manual);
-      const cumpleMinimo = editable && piso > 0 && unidSale >= cantMin;
-      const precio = cumpleMinimo ? piso : resolverPrecioEscala(art, unidSale);
-
+      const res = resolverPrecioVenta(art, unidSale, modalidad);
       const precioEl = document.getElementById('artPrecio');
-      pedidoItems.push({ cod: art.cod, nombre: art.nombre, tipo, uxb, cant, faltante, unidSale, costo_iva: num(art.costo_iva), precio_unit: precio });
+
+      pedidoItems.push({
+        cod: art.cod,
+        nombre: art.nombre,
+        tipo,
+        uxb,
+        cant,
+        faltante,
+        unidSale,
+        costo_iva: num(art.costo_iva),
+        precio_unit: res.precio
+      });
+
       document.getElementById('artCodigo').value = '';
       document.getElementById('artSelector').value = '';
       document.getElementById('artUxb').value = 1;
@@ -1253,7 +1398,7 @@
         const sub = it.unidSale * it.precio_unit;
         tot += sub;
         return `<tr>
-          <td>${it.cod}</td><td>${it.nombre}</td><td>${it.tipo}</td><td>${it.uxb}</td>
+          <td>${escHtml(it.cod)}</td><td>${escHtml(it.nombre)}</td><td>${escHtml(it.tipo)}</td><td>${it.uxb}</td>
           <td>${it.cant}</td><td><strong>${it.unidSale}</strong></td>
           <td>$${it.precio_unit.toFixed(2)}</td><td>$${sub.toFixed(2)}</td>
           <td><button type="button" class="btn-danger" style="padding:4px 8px;" onclick="pedidoItems.splice(${idx},1);renderPedidoEquipo();">✕</button></td>
@@ -1268,12 +1413,13 @@
       const nombreCliente = String(document.getElementById('cliNombre').value || '').trim() || 'Sin nombre';
       const dirCliente = String(document.getElementById('cliDireccion').value || '').trim() || '-';
       const operador = String(document.getElementById('pedOperador').value || usuarioActivo || '').trim() || '-';
+      const modalidad = normModalidad(document.getElementById('pedModalidad')?.value);
       const id = 'PED-' + Date.now();
       const hora = new Date().toTimeString().slice(0, 5);
 
       const { error: e1 } = await db.from('pedidos').insert({
         id, hora, entidad, nombre_cliente: nombreCliente, direccion_cliente: dirCliente,
-        operador, estado_admin: 'PENDIENTE', armado: false
+        operador, modalidad, estado_admin: 'PENDIENTE', armado: false
       });
       if (e1) return alert('Error guardando pedido: ' + e1.message);
 
@@ -1286,7 +1432,7 @@
       if (e2) return alert('Error guardando ítems: ' + e2.message);
 
       const totEst = pedidoItems.reduce((acc, it) => acc + (it.unidSale * it.precio_unit), 0);
-      const msg = `*MAXI OFERTAS — NUEVO PEDIDO — Entidad ${entidad}* (${nombreCliente})\nDir: ${dirCliente}\nCargó: ${operador}\nÍtems: ${pedidoItems.length} | Total Est.: $${totEst.toFixed(2)}`;
+      const msg = `*MAXI OFERTAS — NUEVO PEDIDO (${etiquetaModalidad(modalidad).toUpperCase()}) — Entidad ${entidad}* (${nombreCliente})\nDir: ${dirCliente}\nCargó: ${operador}\nÍtems: ${pedidoItems.length} | Total Est.: $${totEst.toFixed(2)}`;
 
       const copiadoOk = await copiarTextoSeguro(msg);
       const boxWa = document.getElementById('boxWhatsappEquipo');
@@ -1325,7 +1471,10 @@
     function limpiarPedido() {
       pedidoItems = [];
       document.getElementById('cliEntidad').value = '';
+      document.getElementById('pedModalidad').value = 'REPARTO';
+      actualizarTextoModalidadPedido();
       buscarCliente();
+      alCambiarParametros();
       renderPedidoEquipo();
     }
 
@@ -1339,7 +1488,7 @@
         if (!mapItems.has(it.pedido_id)) mapItems.set(it.pedido_id, []);
         mapItems.get(it.pedido_id).push(it);
       });
-      pedidosCache = peds.map(p => ({ ...p, items: mapItems.get(p.id) || [] }));
+      pedidosCache = peds.map(p => ({ ...p, modalidad: normModalidad(p.modalidad), items: mapItems.get(p.id) || [] }));
       renderAdmin();
       renderArmador();
     }
@@ -1364,10 +1513,11 @@
       return '<span class="badge pend">🕒 PENDIENTE</span>';
     }
 
-    function cumpleFiltroComun(p, desde, hasta, clienteTxt, faltFiltro) {
+    function cumpleFiltroComun(p, desde, hasta, clienteTxt, faltFiltro, modFiltro = 'TODOS') {
       const fPed = fechaLocalIso(p.creado_en);
       if (desde && (!fPed || fPed < desde)) return false;
       if (hasta && (!fPed || fPed > hasta)) return false;
+      if (modFiltro !== 'TODOS' && normModalidad(p.modalidad) !== modFiltro) return false;
       if (clienteTxt) {
         const q = clienteTxt.toLowerCase();
         const ent = String(p.entidad || '').toLowerCase();
@@ -1385,11 +1535,12 @@
       const hasta = document.getElementById('adminFechaHasta').value;
       const cli = document.getElementById('adminFiltroCliente').value.trim();
       const op = document.getElementById('adminFiltroOperador').value.trim().toLowerCase();
+      const mod = document.getElementById('adminFiltroModalidad').value;
       const est = document.getElementById('filtroEstadoAdmin').value;
       const falt = document.getElementById('adminFiltroFaltantes').value;
 
       return pedidosCache.filter(p => {
-        if (!cumpleFiltroComun(p, desde, hasta, cli, falt)) return false;
+        if (!cumpleFiltroComun(p, desde, hasta, cli, falt, mod)) return false;
         if (est !== 'TODOS' && p.estado_admin !== est) return false;
         if (op && !String(p.operador || '').toLowerCase().includes(op)) return false;
         return true;
@@ -1401,6 +1552,7 @@
       document.getElementById('adminFechaHasta').value = '';
       document.getElementById('adminFiltroCliente').value = '';
       document.getElementById('adminFiltroOperador').value = '';
+      document.getElementById('adminFiltroModalidad').value = 'TODOS';
       document.getElementById('filtroEstadoAdmin').value = 'TODOS';
       document.getElementById('adminFiltroFaltantes').value = 'TODOS';
       renderAdmin();
@@ -1416,6 +1568,7 @@
         return {
           'Fecha / Hora': formatoFechaHora(p),
           'ID Pedido': p.id,
+          'Modalidad': etiquetaModalidad(p.modalidad),
           'ENTIDAD': p.entidad,
           'NOMBRE': p.nombre_cliente,
           'Operador': p.operador,
@@ -1438,6 +1591,7 @@
           const marg = subV > 0 ? ((subV - subC) / subV) * 100 : 0;
           filasDetalle.push({
             'Fecha / Hora': formatoFechaHora(p),
+            'Modalidad': etiquetaModalidad(p.modalidad),
             'ENTIDAD': p.entidad,
             'NOMBRE Cliente': p.nombre_cliente,
             'Estado Pedido': p.estado_admin,
@@ -1488,14 +1642,18 @@
       document.getElementById('tablaAdmin').innerHTML = lista.length ? lista.map(p => {
         const m = metricasPed(p);
         return `<tr>
-          <td>${formatoFechaHora(p)}</td><td><strong>${p.entidad}</strong></td><td>${p.nombre_cliente}</td><td>${p.operador}</td>
+          <td>${formatoFechaHora(p)}</td>
+          <td>${badgeModalidad(p.modalidad)}</td>
+          <td><strong>${escHtml(p.entidad)}</strong></td>
+          <td>${escHtml(p.nombre_cliente)}</td>
+          <td>${escHtml(p.operador)}</td>
           <td>${m.falt}</td><td>$${m.venta.toFixed(2)}</td><td>$${m.costo.toFixed(2)}</td><td>$${m.gan.toFixed(2)}</td>
           <td style="font-weight:700;color:${m.marg >= min ? '#16a34a' : '#dc2626'}">${m.marg.toFixed(2)}%</td>
           <td>${badgeEst(p.estado_admin)}</td>
           <td>${p.armado ? '✅ Armado' : '⏳ Pend.'}</td>
           <td><button type="button" class="btn-primary" style="padding:4px 9px;" onclick="abrirAdminDetalle('${p.id}')">Analizar</button></td>
         </tr>`;
-      }).join('') : '<tr><td colspan="12" style="text-align:center; color:#71717a;">No hay pedidos que coincidan con los filtros.</td></tr>';
+      }).join('') : '<tr><td colspan="13" style="text-align:center; color:#71717a;">No hay pedidos que coincidan con los filtros.</td></tr>';
     }
 
     function abrirAdminDetalle(id) {
@@ -1505,7 +1663,7 @@
       const m = metricasPed(p);
       document.getElementById('boxAdminDetalle').classList.add('show');
       document.getElementById('tituloAdminDetalle').textContent = `Entidad ${p.entidad} — ${p.nombre_cliente} (${formatoFechaHora(p)})`;
-      document.getElementById('metaAdminDetalle').textContent = `Venta: $${m.venta.toFixed(2)} | Costo: $${m.costo.toFixed(2)} | Ganancia: $${m.gan.toFixed(2)} | Margen: ${m.marg.toFixed(2)}%`;
+      document.getElementById('metaAdminDetalle').textContent = `Modalidad: ${etiquetaModalidad(p.modalidad)} | Venta: $${m.venta.toFixed(2)} | Costo: $${m.costo.toFixed(2)} | Ganancia: $${m.gan.toFixed(2)} | Margen: ${m.marg.toFixed(2)}%`;
 
       document.getElementById('tablaAdminDetalle').innerHTML = (p.items || []).map(it => {
         const sale = Math.max(0, calcUnid(it.cant, it.tipo, it.uxb) - calcUnid(it.faltante, it.tipo, it.uxb));
@@ -1513,7 +1671,7 @@
         const subC = sale * num(it.costo_iva);
         const marg = subV > 0 ? ((subV - subC) / subV) * 100 : 0;
         return `<tr>
-          <td>${it.cod}</td><td>${it.nombre}</td><td>${it.tipo}</td><td>${it.uxb}</td><td>${it.cant}</td>
+          <td>${escHtml(it.cod)}</td><td>${escHtml(it.nombre)}</td><td>${escHtml(it.tipo)}</td><td>${it.uxb}</td><td>${it.cant}</td>
           <td><input type="number" min="0" value="${it.faltante}" style="width:70px;" onchange="editarItemNube(${it.id}, 'faltante', this.value)" /></td>
           <td><strong>${sale}</strong></td><td>$${num(it.costo_iva).toFixed(2)}</td>
           <td><input type="number" step="0.0001" value="${it.precio_unit}" style="width:95px;" onchange="editarItemNube(${it.id}, 'precio_unit', this.value)" /></td>
@@ -1559,7 +1717,7 @@
       if (!p) return;
       const m = metricasPed(p);
       const falt = (p.items || []).filter(i => num(i.faltante) > 0).map(i => `- COD ${i.cod} (${i.nombre}): falta ${i.faltante} ${i.tipo}`);
-      const msg = `*MAXI OFERTAS — Entidad ${p.entidad}* — ${p.nombre_cliente}\nEstado: ${p.estado_admin} (Margen: ${m.marg.toFixed(2)}%)\n` +
+      const msg = `*MAXI OFERTAS (${etiquetaModalidad(p.modalidad).toUpperCase()}) — Entidad ${p.entidad}* — ${p.nombre_cliente}\nEstado: ${p.estado_admin} (Margen: ${m.marg.toFixed(2)}%)\n` +
         (falt.length ? `\n*Faltantes:*\n${falt.join('\n')}` : '\nSin faltantes.');
       const ok = await copiarTextoSeguro(msg);
       alert(ok ? 'Copiado para WhatsApp.' : 'No se pudo copiar automáticamente; probá de nuevo.');
@@ -1569,6 +1727,7 @@
       document.getElementById('armFechaDesde').value = '';
       document.getElementById('armFechaHasta').value = '';
       document.getElementById('armFiltroCliente').value = '';
+      document.getElementById('armFiltroModalidad').value = 'TODOS';
       document.getElementById('filtroArmador').value = 'PENDIENTES';
       document.getElementById('armFiltroFaltantes').value = 'TODOS';
       renderArmador();
@@ -1578,12 +1737,13 @@
       const desde = document.getElementById('armFechaDesde').value;
       const hasta = document.getElementById('armFechaHasta').value;
       const cli = document.getElementById('armFiltroCliente').value.trim();
+      const mod = document.getElementById('armFiltroModalidad').value;
       const filtro = document.getElementById('filtroArmador').value;
       const falt = document.getElementById('armFiltroFaltantes').value;
 
       const aprobados = pedidosCache.filter(p => {
         if (p.estado_admin !== 'APROBADO') return false;
-        if (!cumpleFiltroComun(p, desde, hasta, cli, falt)) return false;
+        if (!cumpleFiltroComun(p, desde, hasta, cli, falt, mod)) return false;
         if (filtro === 'ARMADOS') return !!p.armado;
         if (filtro === 'PENDIENTES') return !p.armado;
         return true;
@@ -1592,11 +1752,16 @@
       document.getElementById('tablaArmador').innerHTML = aprobados.length ? aprobados.map(p => {
         const m = metricasPed(p);
         return `<tr>
-          <td>${formatoFechaHora(p)}</td><td><strong>${p.entidad}</strong></td><td>${p.nombre_cliente}</td><td>${p.direccion_cliente}</td>
-          <td>${m.falt}</td><td>${p.armado ? '<span class="badge ok">✅ ARMADO</span>' : '<span class="badge warn">⏳ PENDIENTE</span>'}</td>
+          <td>${formatoFechaHora(p)}</td>
+          <td>${badgeModalidad(p.modalidad)}</td>
+          <td><strong>${escHtml(p.entidad)}</strong></td>
+          <td>${escHtml(p.nombre_cliente)}</td>
+          <td>${escHtml(p.direccion_cliente)}</td>
+          <td>${m.falt}</td>
+          <td>${p.armado ? '<span class="badge ok">✅ ARMADO</span>' : '<span class="badge warn">⏳ PENDIENTE</span>'}</td>
           <td><button type="button" class="btn-primary" style="padding:4px 9px;" onclick="abrirArmadorDetalle('${p.id}')">${p.armado ? 'Ver / Imprimir' : 'Armar / Imprimir'}</button></td>
         </tr>`;
-      }).join('') : '<tr><td colspan="7" style="text-align:center; color:#71717a;">No hay pedidos aprobados con esos filtros.</td></tr>';
+      }).join('') : '<tr><td colspan="8" style="text-align:center; color:#71717a;">No hay pedidos aprobados con esos filtros.</td></tr>';
     }
 
     function abrirArmadorDetalle(id) {
@@ -1605,11 +1770,11 @@
       armadorIdActual = id;
       document.getElementById('boxArmadorDetalle').classList.add('show');
       document.getElementById('tituloArmadorDetalle').textContent = `Entidad ${p.entidad} — ${p.nombre_cliente}`;
-      document.getElementById('dirArmadorDetalle').textContent = `Dirección: ${p.direccion_cliente} | Fecha/Hora: ${formatoFechaHora(p)}`;
+      document.getElementById('dirArmadorDetalle').textContent = `Modalidad: ${etiquetaModalidad(p.modalidad)} | Dirección: ${p.direccion_cliente} | Fecha/Hora: ${formatoFechaHora(p)}`;
       document.getElementById('tablaArmadorDetalle').innerHTML = (p.items || []).map(it => {
         const prep = Math.max(0, calcUnid(it.cant, it.tipo, it.uxb) - calcUnid(it.faltante, it.tipo, it.uxb));
         return `<tr>
-          <td><strong>${it.cod}</strong></td><td>${it.nombre}</td><td>${it.tipo}</td><td>${it.uxb}</td><td>${it.cant}</td>
+          <td><strong>${escHtml(it.cod)}</strong></td><td>${escHtml(it.nombre)}</td><td>${escHtml(it.tipo)}</td><td>${it.uxb}</td><td>${it.cant}</td>
           <td><input type="number" min="0" value="${it.faltante}" style="width:70px;" onchange="editarItemNube(${it.id}, 'faltante', this.value)" /></td>
           <td><strong>${prep} unid.</strong></td>
         </tr>`;
@@ -1627,7 +1792,7 @@
       const p = pedidosCache.find(x => x.id === armadorIdActual);
       if (!p) return;
       const falt = (p.items || []).filter(i => num(i.faltante) > 0).map(i => `- COD ${i.cod} (${i.nombre}): falta ${i.faltante} ${i.tipo}`);
-      const msg = `*MAXI OFERTAS — ARMADO — Entidad ${p.entidad}* (${p.nombre_cliente})\nEstado: ${p.armado ? 'ARMADO ✅' : 'PENDIENTE ⏳'}\n` +
+      const msg = `*MAXI OFERTAS — ARMADO (${etiquetaModalidad(p.modalidad).toUpperCase()}) — Entidad ${p.entidad}* (${p.nombre_cliente})\nEstado: ${p.armado ? 'ARMADO ✅' : 'PENDIENTE ⏳'}\n` +
         (falt.length ? `\n*Faltantes:*\n${falt.join('\n')}` : '\nSin faltantes.');
       const ok = await copiarTextoSeguro(msg);
       alert(ok ? 'Copiado para WhatsApp.' : 'No se pudo copiar automáticamente; probá de nuevo.');
@@ -1653,7 +1818,8 @@
       const telefono = cli && cli.telefono ? cli.telefono : '-';
       const logoSrc = document.getElementById('logoMaxiOfertas')?.getAttribute('src') || '';
       const fechaImp = new Date().toLocaleString('es-AR', { dateStyle: 'short', timeStyle: 'short' });
-      const tituloHoja = p.armado ? 'PEDIDO ARMADO — PARA FACTURAR' : 'PEDIDO PARA ARMAR';
+      const modTexto = etiquetaModalidad(p.modalidad).toUpperCase();
+      const tituloHoja = p.armado ? `PEDIDO ARMADO (${modTexto}) — PARA FACTURAR` : `PEDIDO PARA ARMAR (${modTexto})`;
       const estadoHoja = `${escHtml(p.estado_admin)} · ${p.armado ? 'ARMADO' : 'PENDIENTE DE ARMAR'}`;
 
       let totalFacturar = 0;
@@ -1700,7 +1866,7 @@
           <div>${logoSrc ? `<img class="imp-logo" src="${logoSrc}" alt="Maxi Ofertas" />` : '<strong>MAXI OFERTAS</strong>'}</div>
           <div class="imp-titulo">
             <h2>${tituloHoja}</h2>
-            <p>Precios publicados vigentes del pedido · Impreso: ${escHtml(fechaImp)}</p>
+            <p>Modalidad: ${modTexto} · Impreso: ${escHtml(fechaImp)}</p>
           </div>
         </div>
 
@@ -1712,7 +1878,7 @@
           <div><strong>DIRECCIÓN:</strong> ${escHtml(p.direccion_cliente)}</div>
           <div><strong>VENDEDOR / OPERADOR:</strong> ${escHtml(p.operador)}</div>
           <div><strong>TELÉFONO:</strong> ${escHtml(telefono)}</div>
-          <div><strong>ESTADO:</strong> ${estadoHoja}</div>
+          <div><strong>MODALIDAD / ESTADO:</strong> ${modTexto} · ${estadoHoja}</div>
         </div>
 
         <table class="imp-table">
@@ -1741,7 +1907,7 @@
             <div><strong>Artículos con faltante:</strong> ${listaFaltantes.length}</div>
           </div>
           <div class="imp-total-box">
-            <span>Total a facturar</span>
+            <span>Total a facturar (${modTexto})</span>
             <strong>$${fmtPesos(totalFacturar)}</strong>
           </div>
         </div>
