@@ -595,7 +595,13 @@
     const DOMINIO_INTERNO = 'maxiofertas.local';
     const FACTOR_RECARGO_REPARTO = 1.05;
 
-    const db = window.supabase.createClient(SUPABASE_URL, SUPABASE_KEY);
+    const db = window.supabase.createClient(SUPABASE_URL, SUPABASE_KEY, {
+      auth: {
+        persistSession: false,
+        autoRefreshToken: true,
+        detectSessionInUrl: false
+      }
+    });
 
     let clientesMap = new Map();
     let articulosMap = new Map();
@@ -945,6 +951,7 @@
       document.getElementById('btnCambiarClave').style.display = 'none';
       document.getElementById('btnCerrarSesion').style.display = 'none';
       document.getElementById('badgeRol').textContent = 'Sin sesión';
+      document.getElementById('loginUsuario').value = '';
       document.getElementById('loginPassword').value = '';
       document.getElementById('msgLogin').textContent = '';
       document.getElementById('gateLogin').style.display = 'block';
@@ -970,13 +977,13 @@
         badge.textContent = '⚠️ Falta configurar Supabase Key';
         return;
       }
+      try {
+        Object.keys(localStorage).forEach(k => { if (k.startsWith('sb-')) localStorage.removeItem(k); });
+        Object.keys(sessionStorage).forEach(k => { if (k.startsWith('sb-')) sessionStorage.removeItem(k); });
+      } catch (_) {}
+
       badge.textContent = '🟢 Conectado a Supabase';
       badge.classList.add('online');
-
-      const { data } = await db.auth.getSession();
-      if (data?.session?.user) {
-        await cargarPerfilYActivarVista(data.session.user);
-      }
     }
 
     async function cargarMaestrosNube() {
