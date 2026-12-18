@@ -650,3 +650,1152 @@
     }
 
     async function iniciarSesionUsuario() {
+      const usuarioInput = document.getElementById('loginUsuario').value.trim();
+      const password = document.getElementById('loginPassword').value;
+      const msgEl = document.getElementById('msgLogin');
+      const btn = document.getElementById('btnIngresar');
+
+      if (!usuarioInput || !password) {
+        msgEl.className = 'hint err-txt';
+        msgEl.textContent = 'Completá usuario y contraseña.';
+        return;
+      }
+
+      btn.disabled = true;
+      msgEl.className = 'hint';
+      msgEl.textContent = 'Verificando credenciales...';
+
+      const email = usuarioAEmail(usuarioInput);
+      const { data, error } = await db.auth.signInWithPassword({ email, password });
+
+      if (error || !data?.user) {
+        btn.disabled = false;
+        msgEl.className = 'hint err-txt';
+        msgEl.textContent = 'Usuario o contraseña incorrectos.';
+        return;
+      }
+
+      const okPerfil = await cargarPerfilYActivarVista(data.user);
+      btn.disabled = false;
+      if (!okPerfil) {
+        await db.auth.signOut();
+      }
+    }
+
+    async function cargarPerfilYActivarVista(user) {
+      const msgEl = document.getElementById('msgLogin');
+      const { data: perfil, error } = await db
+        .from('perfiles')
+        .select('usuario, rol, activo')
+        .eq('id', user.id)
+        .maybeSingle();
+
+      if (error) {
+        console.error('Error consultando perfiles:', error);
+        msgEl.className = 'hint err-txt';
+        msgEl.textContent = `Error al leer el perfil: ${error.message}`;
+        return false;
+      }
+
+      if (!perfil) {
+        console.warn('No se encontró fila en perfiles para UID:', user.id);
+        msgEl.className = 'hint err-txt';
+        msgEl.textContent = `Tu cuenta (${user.id}) no tiene un perfil asignado en Supabase.`;
+        return false;
+      }
+
+      if (!perfil.activo || !['equipo', 'armador', 'admin'].includes(perfil.rol)) {
+        msgEl.className = 'hint err-txt';
+        msgEl.textContent = 'Tu usuario está inactivo o sin rol asignado.';
+        return false;
+      }
+
+      rolActivo = perfil.rol;
+      usuarioActivo = perfil.usuario;
+      if (rolActivo === 'equipo' && !document.getElementById('pedOperador').value) {
+        document.getElementById('pedOperador').value = perfil.usuario;
+      }
+
+      document.getElementById('gateLogin').style.display = 'none';
+      document.getElementById('barraTabs').style.display = 'flex';
+      document.getElementById('btnCambiarClave').style.display = 'inline-block';
+      document.getElementById('btnCerrarSesion').style.display = 'inline-block';
+
+      const badge = document.getElementById('badgeRol');
+      const tabCarga = document.getElementById('tabBtnCarga');
+      const tabPrecios = document.getElementById('tabBtnPrecios');
+      const tabAdmin = document.getElementById('tabBtnAdmin');
+      const tabArmador = document.getElementById('tabBtnArmador');
+      const tabMaestros = document.getElementById('tabBtnMaestros');
+
+      tabCarga.style.display = 'none';
+      tabPrecios.style.display = 'none';
+      tabAdmin.style.display = 'none';
+      tabArmador.style.display = 'none';
+      tabMaestros.style.display = 'none';
+
+      if (rolActivo === 'equipo') {
+        badge.textContent = `${perfil.usuario} · Equipo`;
+        tabCarga.style.display = 'inline-block';
+        tabPrecios.style.display = 'inline-block';
+        showTab('carga', tabCarga);
+      } else if (rolActivo === 'armador') {
+        badge.textContent = `${perfil.usuario} · Armador`;
+        tabArmador.style.display = 'inline-block';
+        showTab('armador', tabArmador);
+      } else if (rolActivo === 'admin') {
+        badge.textContent = `${perfil.usuario} · Admin`;
+        tabAdmin.style.display = 'inline-block';
+        tabPrecios.style.display = 'inline-block';
+        tabMaestros.style.display = 'inline-block';
+        showTab('admin', tabAdmin);
+      }
+
+      await cargarMaestrosNube();
+      await cargarPedidosDesdeNube();
+      return true;
+    }
+
+    function abrirModalClave() {
+      document.getElementById('claveNueva1').value = '';
+      document.getElementById('claveNueva2').value = '';
+      const msgEl = document.getElementById('msgCambiarClave');
+      msgEl.className = 'hint';
+      msgEl.textContent = '';
+      document.getElementById('modalClave').classList.add('show');
+      setTimeout(() => document.getElementById('claveNueva1').focus(), 50);
+    }
+
+    function cerrarModalClave() {
+      document.getElementById('modalClave').classList.remove('show');
+    }
+
+    async function guardarNuevaClave() {
+      const p1 = document.getElementById('claveNueva1').value;
+      const p2 = document.getElementById('claveNueva2').value;
+      const msgEl = document.getElementById('msgCambiarClave');
+      const btn = document.getElementById('btnGuardarClave');
+
+      if (!p1 || p1.length < 6) {
+        msgEl.className = 'hint err-txt';
+        msgEl.textContent = 'La contraseña debe tener al menos 6 caracteres.';
+        return;
+      }
+      if (p1 !== p2) {
+        msgEl.className = 'hint err-txt';
+        msgEl.textContent = 'Las contraseñas no coinciden.';
+        return;
+      }
+
+      btn.disabled = true;
+      msgEl.className = 'hint';
+      msgEl.textContent = 'Actualizando contraseña...';
+
+      const { error } = await db.auth.updateUser({ password: p1 });
+      btn.disabled = false;
+
+      if (error) {
+        msgEl.className = 'hint err-txt';
+        msgEl.textContent = 'Error al cambiar la contraseña: ' + error.message;
+        return;
+      }
+
+      msgEl.className = 'hint ok-txt';
+      msgEl.textContent = 'Contraseña actualizada correctamente ✓';
+      setTimeout(() => cerrarModalClave(), 1200);
+    }
+
+    async function cerrarSesion() {
+      await db.auth.signOut();
+      cerrarModalClave();
+      rolActivo = null;
+      usuarioActivo = null;
+      adminIdActual = null;
+      armadorIdActual = null;
+      pedidosCache = [];
+      document.querySelectorAll('.panel').forEach(p => p.classList.remove('active'));
+      document.getElementById('barraTabs').style.display = 'none';
+      document.getElementById('btnCambiarClave').style.display = 'none';
+      document.getElementById('btnCerrarSesion').style.display = 'none';
+      document.getElementById('badgeRol').textContent = 'Sin sesión';
+      document.getElementById('loginPassword').value = '';
+      document.getElementById('msgLogin').textContent = '';
+      document.getElementById('gateLogin').style.display = 'block';
+    }
+
+    function showTab(id, btn) {
+      if ((id === 'admin' || id === 'maestros') && rolActivo !== 'admin') return;
+      if (id === 'carga' && rolActivo !== 'equipo' && rolActivo !== 'admin') return;
+      if (id === 'consultaPrecios' && rolActivo !== 'equipo' && rolActivo !== 'admin') return;
+      if (id === 'armador' && rolActivo !== 'armador' && rolActivo !== 'admin') return;
+
+      document.querySelectorAll('.panel').forEach(p => p.classList.remove('active'));
+      document.querySelectorAll('.tab').forEach(t => t.classList.remove('active'));
+      document.getElementById(id).classList.add('active');
+      if (btn) btn.classList.add('active');
+      if (id === 'admin' || id === 'armador') cargarPedidosDesdeNube();
+      if (id === 'maestros') renderAdminPreciosEditables();
+      if (id === 'consultaPrecios') renderConsultaPrecios();
+    }
+
+    async function iniciar() {
+      const badge = document.getElementById('estadoConexion');
+      if (!SUPABASE_KEY || SUPABASE_KEY === 'PEGA_TU_PUBLISHABLE_KEY_AQUI') {
+        badge.textContent = '⚠️ Falta configurar Supabase Key';
+        return;
+      }
+      badge.textContent = '🟢 Conectado a Supabase';
+      badge.classList.add('online');
+
+      const { data } = await db.auth.getSession();
+      if (data?.session?.user) {
+        await cargarPerfilYActivarVista(data.session.user);
+      }
+    }
+
+    async function cargarMaestrosNube() {
+      const cliData = await traerTodosLosRegistros('clientes', 'entidad', true);
+      clientesMap = new Map(cliData.map(c => [normCod(c.entidad), c]));
+
+      const artData = await traerTodosLosRegistros('articulos', 'cod', true);
+      articulosMap = new Map();
+      const mapaUnicoArt = new Map();
+
+      artData.forEach(a => {
+        const cod = normCod(a.cod);
+        if (!cod) return;
+        const item = {
+          ...a,
+          cod,
+          precio_editable: !!a.precio_editable,
+          precio_manual_piso: num(a.precio_manual_piso),
+          cant_min_precio_manual: num(a.cant_min_precio_manual)
+        };
+        mapaUnicoArt.set(cod, item);
+        articulosMap.set(cod, item);
+        const sinCeros = cod.replace(/^0+/, '');
+        if (sinCeros && !articulosMap.has(sinCeros)) {
+          articulosMap.set(sinCeros, item);
+        }
+      });
+
+      articulosLista = Array.from(mapaUnicoArt.values());
+
+      filtrarSelectorArticulo();
+      buscarCliente();
+      renderAdminPreciosEditables();
+      renderConsultaPrecios();
+    }
+
+    function renderConsultaPrecios() {
+      const tbody = document.getElementById('tablaConsultaPrecios');
+      const countEl = document.getElementById('consultaPrecioCount');
+      const thAccion = document.getElementById('thAccionConsulta');
+      if (!tbody) return;
+
+      const puedeCargar = rolActivo === 'equipo';
+      if (thAccion) thAccion.style.display = puedeCargar ? '' : 'none';
+
+      const q = (document.getElementById('consultaPrecioBuscar')?.value || '').trim().toLowerCase();
+      const modo = document.getElementById('consultaPrecioFiltro')?.value || 'TODOS';
+
+      const filtrados = articulosLista.filter(a => {
+        const tieneEscala2 = num(a.cant2) > 0 && num(a.precio2) > 0;
+        const tieneEscala3 = num(a.cant3) > 0 && num(a.precio3) > 0;
+        const tieneEspecial = !!a.precio_editable && num(a.precio_manual_piso) > 0;
+
+        if (modo === 'CON_ESCALA' && !tieneEscala2 && !tieneEscala3 && !tieneEspecial) return false;
+        if (!q) return true;
+        return a.cod.toLowerCase().includes(q) || String(a.nombre || '').toLowerCase().includes(q);
+      });
+
+      if (countEl) countEl.textContent = `${filtrados.length.toLocaleString()} art.`;
+
+      const limite = 150;
+      const mostrados = filtrados.slice(0, limite);
+      const colSpan = puedeCargar ? 8 : 7;
+
+      if (!mostrados.length) {
+        tbody.innerHTML = `<tr><td colspan="${colSpan}" style="text-align:center; color:#71717a;">No se encontraron artículos.</td></tr>`;
+        return;
+      }
+
+      tbody.innerHTML = mostrados.map(a => {
+        const esc2 = (num(a.cant2) > 0 && num(a.precio2) > 0)
+          ? `Desde <strong>${num(a.cant2)}</strong> u. → <strong>$${fmtPesos(a.precio2)}</strong>`
+          : '<span style="color:#a1a1aa;">—</span>';
+        const esc3 = (num(a.cant3) > 0 && num(a.precio3) > 0)
+          ? `Desde <strong>${num(a.cant3)}</strong> u. → <strong>$${fmtPesos(a.precio3)}</strong>`
+          : '<span style="color:#a1a1aa;">—</span>';
+        const esp = (a.precio_editable && num(a.precio_manual_piso) > 0)
+          ? `<span class="badge ok">⭐ Desde ${num(a.cant_min_precio_manual)} u. → $${fmtPesos(a.precio_manual_piso)}</span>`
+          : '<span style="color:#a1a1aa;">—</span>';
+
+        return `<tr>
+          <td><strong>${escHtml(a.cod)}</strong></td>
+          <td>${escHtml(a.nombre)}</td>
+          <td>${Math.max(1, num(a.uxb) || 1)}</td>
+          <td><strong>$${fmtPesos(a.precio_uni)}</strong></td>
+          <td>${esc2}</td>
+          <td>${esc3}</td>
+          <td>${esp}</td>
+          ${puedeCargar ? `<td><button type="button" class="btn-primary" style="padding:4px 9px; font-size:0.78rem;" onclick="usarEnPedido('${escHtml(a.cod)}')">+ Pedido</button></td>` : ''}
+        </tr>`;
+      }).join('') + (filtrados.length > limite
+        ? `<tr><td colspan="${colSpan}" style="text-align:center; color:#71717a;">Mostrando ${limite} de ${filtrados.length.toLocaleString()} resultados. Escribí más letras o el COD para filtrar.</td></tr>`
+        : '');
+    }
+
+    function usarEnPedido(cod) {
+      document.getElementById('artCodigo').value = cod;
+      filtrarSelectorArticulo();
+      alCambiarParametros();
+      showTab('carga', document.getElementById('tabBtnCarga'));
+      document.getElementById('artCant').focus();
+    }
+
+    function renderAdminPreciosEditables() {
+      const tbody = document.getElementById('tablaAdminPreciosEditables');
+      const countEl = document.getElementById('adminArtPrecioCount');
+      if (!tbody || rolActivo !== 'admin') return;
+
+      const totalHab = articulosLista.filter(a => a.precio_editable).length;
+      if (countEl) countEl.textContent = `${totalHab} habilitado${totalHab === 1 ? '' : 's'}`;
+
+      const q = (document.getElementById('adminArtPrecioFiltro')?.value || '').trim().toLowerCase();
+      const modo = document.getElementById('adminArtPrecioSoloHab')?.value || 'TODOS';
+
+      const filtrados = articulosLista.filter(a => {
+        if (modo === 'HABILITADOS' && !a.precio_editable) return false;
+        if (!q) return true;
+        return a.cod.toLowerCase().includes(q) || String(a.nombre || '').toLowerCase().includes(q);
+      });
+
+      const limite = 100;
+      const mostrados = filtrados.slice(0, limite);
+
+      if (!mostrados.length) {
+        tbody.innerHTML = '<tr><td colspan="7" style="text-align:center; color:#71717a;">No hay artículos que coincidan con el filtro.</td></tr>';
+        return;
+      }
+
+      tbody.innerHTML = mostrados.map(a => {
+        const hab = !!a.precio_editable;
+        const codId = a.cod.replace(/[^a-zA-Z0-9_-]/g, '_');
+        const piso = num(a.precio_manual_piso) || '';
+        const cantMin = num(a.cant_min_precio_manual) || '';
+        return `<tr>
+          <td><strong>${escHtml(a.cod)}</strong></td>
+          <td>${escHtml(a.nombre)}</td>
+          <td>$${fmtPesos(a.precio_uni)}</td>
+          <td><input id="piso_${codId}" type="number" step="0.01" min="0" value="${piso}" placeholder="Ej: 1200" style="width:95px;" /></td>
+          <td><input id="cmin_${codId}" type="number" step="1" min="0" value="${cantMin}" placeholder="Ej: 12" style="width:85px;" /></td>
+          <td>${hab ? '<span class="badge ok">⭐ Habilitado</span>' : '<span class="badge warn">🔒 Deshabilitado</span>'}</td>
+          <td style="display:flex; gap:6px;">
+            <button type="button" class="btn-success" style="padding:4px 9px; font-size:0.78rem;" onclick="guardarPrecioEditable('${escHtml(a.cod)}', '${codId}', true)">
+              ${hab ? 'Actualizar' : 'Habilitar'}
+            </button>
+            ${hab ? `<button type="button" class="btn-danger" style="padding:4px 9px; font-size:0.78rem;" onclick="guardarPrecioEditable('${escHtml(a.cod)}', '${codId}', false)">Deshabilitar</button>` : ''}
+          </td>
+        </tr>`;
+      }).join('') + (filtrados.length > limite
+        ? `<tr><td colspan="7" style="text-align:center; color:#71717a;">Mostrando ${limite} de ${filtrados.length} resultados. Refiná la búsqueda para ver más.</td></tr>`
+        : '');
+    }
+
+    async function guardarPrecioEditable(cod, codId, habilitar) {
+      if (rolActivo !== 'admin') return;
+      const piso = num(document.getElementById(`piso_${codId}`)?.value);
+      const cantMin = num(document.getElementById(`cmin_${codId}`)?.value);
+
+      if (habilitar && piso <= 0) {
+        return alert('Ingresá un Precio Especial ($) mayor a 0 antes de habilitar.');
+      }
+
+      const payload = habilitar
+        ? { precio_editable: true, precio_manual_piso: piso, cant_min_precio_manual: cantMin }
+        : { precio_editable: false };
+
+      const { error } = await db.from('articulos').update(payload).eq('cod', cod);
+      if (error) return alert('Error actualizando precio especial: ' + error.message);
+
+      const art = buscarArticuloPorCod(cod);
+      if (art) {
+        art.precio_editable = habilitar;
+        if (habilitar) {
+          art.precio_manual_piso = piso;
+          art.cant_min_precio_manual = cantMin;
+        }
+      }
+      renderAdminPreciosEditables();
+      renderConsultaPrecios();
+    }
+
+    function alBuscarArticulo() {
+      filtrarSelectorArticulo();
+      alCambiarParametros();
+    }
+
+    function filtrarSelectorArticulo() {
+      const qRaw = normCod(document.getElementById('artCodigo').value);
+      const q = qRaw.toLowerCase();
+      const sel = document.getElementById('artSelector');
+      const exacto = buscarArticuloPorCod(qRaw);
+      const codExacto = exacto ? exacto.cod : '';
+      const coincidencias = q
+        ? articulosLista.filter(a => a.cod.toLowerCase().includes(q) || String(a.nombre || '').toLowerCase().includes(q)).slice(0, 100)
+        : articulosLista.slice(0, 100);
+
+      sel.innerHTML = '<option value="">— Elegir artículo (' + coincidencias.length + ') —</option>' +
+        coincidencias.map(a => `<option value="${a.cod}" ${a.cod === codExacto ? 'selected' : ''}>${a.cod} — ${a.nombre}</option>`).join('');
+    }
+
+    function seleccionarDesdeCombo() {
+      const cod = normCod(document.getElementById('artSelector').value);
+      if (!cod) return;
+      document.getElementById('artCodigo').value = cod;
+      alCambiarParametros();
+    }
+
+    async function buscarCliente() {
+      const cod = normCod(document.getElementById('cliEntidad').value);
+      if (!cod) {
+        document.getElementById('cliNombre').value = '';
+        document.getElementById('cliDireccion').value = '';
+        document.getElementById('cliMsg').textContent = 'Ingresá ENTIDAD para autocompletar.';
+        return;
+      }
+      let c = clientesMap.get(cod);
+      if (!c) {
+        const { data } = await db.from('clientes').select('*').eq('entidad', cod).maybeSingle();
+        if (data) { c = data; clientesMap.set(cod, c); }
+      }
+      if (c) {
+        document.getElementById('cliNombre').value = c.nombre || '';
+        document.getElementById('cliDireccion').value = [c.direccion, c.localidad].filter(Boolean).join(' - ');
+        document.getElementById('cliMsg').textContent = 'Cliente encontrado ✓';
+      } else {
+        document.getElementById('cliNombre').value = '';
+        document.getElementById('cliDireccion').value = '';
+        document.getElementById('cliMsg').textContent = 'No encontrado. Usá "+ Cliente nuevo".';
+      }
+    }
+
+    function toggleNuevoCliente(force) {
+      const box = document.getElementById('boxNuevoCliente');
+      const show = typeof force === 'boolean' ? force : !box.classList.contains('show');
+      box.classList.toggle('show', show);
+      if (show) document.getElementById('ncEntidad').value = normCod(document.getElementById('cliEntidad').value);
+    }
+
+    async function guardarClienteNuevo() {
+      const entidad = normCod(document.getElementById('ncEntidad').value);
+      const nombre = String(document.getElementById('ncNombre').value || '').trim();
+      if (!entidad || !nombre) return alert('Completá ENTIDAD y NOMBRE.');
+      const cli = {
+        entidad,
+        nombre,
+        direccion: String(document.getElementById('ncDireccion').value || '').trim(),
+        localidad: String(document.getElementById('ncLocalidad').value || '').trim(),
+        telefono: String(document.getElementById('ncTelefono').value || '').trim()
+      };
+      const { error } = await db.from('clientes').upsert(cli);
+      if (error) return alert('Error guardando cliente: ' + error.message);
+      clientesMap.set(entidad, cli);
+      document.getElementById('cliEntidad').value = entidad;
+      buscarCliente();
+      toggleNuevoCliente(false);
+    }
+
+    function resolverPrecioEscala(art, unidRef) {
+      if (num(art.cant3) > 0 && unidRef >= num(art.cant3) && num(art.precio3) > 0) return num(art.precio3);
+      if (num(art.cant2) > 0 && unidRef >= num(art.cant2) && num(art.precio2) > 0) return num(art.precio2);
+      return num(art.precio_uni);
+    }
+
+    function buscarArticuloPorCod(rawCod) {
+      const cod = normCod(rawCod);
+      if (!cod) return null;
+      if (articulosMap.has(cod)) return articulosMap.get(cod);
+      const sinCeros = cod.replace(/^0+/, '');
+      if (sinCeros && articulosMap.has(sinCeros)) return articulosMap.get(sinCeros);
+      return articulosLista.find(a => a.cod.toLowerCase() === cod.toLowerCase()) || null;
+    }
+
+    function alCambiarParametros() {
+      const cod = normCod(document.getElementById('artCodigo').value);
+      const art = buscarArticuloPorCod(cod);
+      const precioEl = document.getElementById('artPrecio');
+      precioEl.readOnly = true;
+
+      if (!art) {
+        document.getElementById('artUxb').value = 1;
+        precioEl.value = '';
+        if (cod) {
+          const cantCoinc = document.getElementById('artSelector').options.length - 1;
+          if (cantCoinc > 0) {
+            document.getElementById('artInfo').textContent = `Encontramos ${cantCoinc} coincidencia(s). Elegí el artículo en el desplegable.`;
+          } else {
+            document.getElementById('artInfo').innerHTML = `<span class="err-txt">No se encontró "${cod}" en artículos.</span>`;
+          }
+        } else {
+          document.getElementById('artInfo').textContent = 'Escribí el COD exacto o buscá por nombre y elegilo en el desplegable.';
+        }
+        return;
+      }
+      const uxb = Math.max(1, num(art.uxb) || 1);
+      document.getElementById('artUxb').value = uxb;
+      const tipo = document.getElementById('artTipo').value;
+      const cant = num(document.getElementById('artCant').value);
+      const totalUnid = calcUnid(cant, tipo, uxb);
+
+      const editable = !!art.precio_editable;
+      const piso = num(art.precio_manual_piso);
+      const cantMin = num(art.cant_min_precio_manual);
+      const cumpleMinimo = editable && piso > 0 && totalUnid >= cantMin;
+
+      precioEl.value = cumpleMinimo ? piso : resolverPrecioEscala(art, totalUnid);
+
+      let extraInfo = '';
+      if (cumpleMinimo) {
+        extraInfo = ` | ⭐ Precio especial aplicado ($${fmtPesos(piso)} desde ${cantMin} unid.)`;
+      } else if (editable && piso > 0 && cantMin > 0) {
+        extraInfo = ` | 🔒 Precio especial ($${fmtPesos(piso)}) disponible desde ${cantMin} unid.`;
+      }
+      document.getElementById('artInfo').textContent =
+        `${art.cod} — ${art.nombre} | UXB: ${uxb} | Total: ${totalUnid} unid.${extraInfo}`;
+    }
+
+    function agregarItem() {
+      const art = buscarArticuloPorCod(document.getElementById('artCodigo').value);
+      if (!art) return alert('Elegí un artículo válido por COD o desde el desplegable.');
+      const tipo = document.getElementById('artTipo').value;
+      const uxb = Math.max(1, num(art.uxb) || 1);
+      const cant = num(document.getElementById('artCant').value);
+      const faltante = 0;
+      const unidSale = calcUnid(cant, tipo, uxb);
+
+      const editable = !!art.precio_editable;
+      const piso = num(art.precio_manual_piso);
+      const cantMin = num(art.cant_min_precio_manual);
+      const cumpleMinimo = editable && piso > 0 && unidSale >= cantMin;
+      const precio = cumpleMinimo ? piso : resolverPrecioEscala(art, unidSale);
+
+      const precioEl = document.getElementById('artPrecio');
+      pedidoItems.push({ cod: art.cod, nombre: art.nombre, tipo, uxb, cant, faltante, unidSale, costo_iva: num(art.costo_iva), precio_unit: precio });
+      document.getElementById('artCodigo').value = '';
+      document.getElementById('artSelector').value = '';
+      document.getElementById('artUxb').value = 1;
+      document.getElementById('artCant').value = 1;
+      precioEl.value = '';
+      precioEl.readOnly = true;
+      document.getElementById('artInfo').textContent = 'Artículo agregado ✓';
+      filtrarSelectorArticulo();
+      renderPedidoEquipo();
+    }
+
+    function renderPedidoEquipo() {
+      let tot = 0;
+      document.getElementById('tablaPedido').innerHTML = pedidoItems.map((it, idx) => {
+        const sub = it.unidSale * it.precio_unit;
+        tot += sub;
+        return `<tr>
+          <td>${it.cod}</td><td>${it.nombre}</td><td>${it.tipo}</td><td>${it.uxb}</td>
+          <td>${it.cant}</td><td><strong>${it.unidSale}</strong></td>
+          <td>$${it.precio_unit.toFixed(2)}</td><td>$${sub.toFixed(2)}</td>
+          <td><button type="button" class="btn-danger" style="padding:4px 8px;" onclick="pedidoItems.splice(${idx},1);renderPedidoEquipo();">✕</button></td>
+        </tr>`;
+      }).join('');
+      document.getElementById('totVentaEquipo').textContent = tot.toFixed(2);
+    }
+
+    async function guardarPedidoEnNube() {
+      if (!pedidoItems.length) return alert('Agregá al menos un artículo.');
+      const entidad = normCod(document.getElementById('cliEntidad').value) || '-';
+      const nombreCliente = String(document.getElementById('cliNombre').value || '').trim() || 'Sin nombre';
+      const dirCliente = String(document.getElementById('cliDireccion').value || '').trim() || '-';
+      const operador = String(document.getElementById('pedOperador').value || usuarioActivo || '').trim() || '-';
+      const id = 'PED-' + Date.now();
+      const hora = new Date().toTimeString().slice(0, 5);
+
+      const { error: e1 } = await db.from('pedidos').insert({
+        id, hora, entidad, nombre_cliente: nombreCliente, direccion_cliente: dirCliente,
+        operador, estado_admin: 'PENDIENTE', armado: false
+      });
+      if (e1) return alert('Error guardando pedido: ' + e1.message);
+
+      const filasItems = pedidoItems.map(it => ({
+        pedido_id: id, cod: it.cod, nombre: it.nombre, tipo: it.tipo, uxb: it.uxb,
+        cant: it.cant, faltante: 0, unid_sale: it.unidSale,
+        costo_iva: it.costo_iva, precio_unit: it.precio_unit
+      }));
+      const { error: e2 } = await db.from('pedido_items').insert(filasItems);
+      if (e2) return alert('Error guardando ítems: ' + e2.message);
+
+      const totEst = pedidoItems.reduce((acc, it) => acc + (it.unidSale * it.precio_unit), 0);
+      const msg = `*MAXI OFERTAS — NUEVO PEDIDO — Entidad ${entidad}* (${nombreCliente})\nDir: ${dirCliente}\nCargó: ${operador}\nÍtems: ${pedidoItems.length} | Total Est.: $${totEst.toFixed(2)}`;
+
+      const copiadoOk = await copiarTextoSeguro(msg);
+      const boxWa = document.getElementById('boxWhatsappEquipo');
+      const txtWa = document.getElementById('txtWhatsappEquipo');
+      const estWa = document.getElementById('estadoCopiaWa');
+      txtWa.value = msg;
+      boxWa.classList.add('show');
+      if (copiadoOk) {
+        estWa.className = 'ok-txt';
+        estWa.textContent = 'Pedido transmitido y texto copiado al portapapeles ✓';
+      } else {
+        estWa.className = 'err-txt';
+        estWa.textContent = 'Pedido transmitido. Tocá "Copiar texto ahora" o mantené presionado el texto:';
+      }
+
+      pedidoItems = [];
+      renderPedidoEquipo();
+      await cargarPedidosDesdeNube();
+    }
+
+    async function copiarTextoManualWa() {
+      const txt = document.getElementById('txtWhatsappEquipo').value;
+      const ok = await copiarTextoSeguro(txt);
+      const estWa = document.getElementById('estadoCopiaWa');
+      if (ok) {
+        estWa.className = 'ok-txt';
+        estWa.textContent = 'Texto copiado al portapapeles ✓';
+      } else {
+        document.getElementById('txtWhatsappEquipo').focus();
+        document.getElementById('txtWhatsappEquipo').select();
+        estWa.className = 'err-txt';
+        estWa.textContent = 'Texto seleccionado: mantené apretado y tocá Copiar.';
+      }
+    }
+
+    function limpiarPedido() {
+      pedidoItems = [];
+      document.getElementById('cliEntidad').value = '';
+      buscarCliente();
+      renderPedidoEquipo();
+    }
+
+    async function cargarPedidosDesdeNube() {
+      const peds = await traerTodosLosRegistros('pedidos', 'creado_en', false);
+      const items = await traerTodosLosRegistros('pedido_items', 'id', true);
+      const mapItems = new Map();
+      items.forEach(it => {
+        if (!mapItems.has(it.pedido_id)) mapItems.set(it.pedido_id, []);
+        mapItems.get(it.pedido_id).push(it);
+      });
+      pedidosCache = peds.map(p => ({ ...p, items: mapItems.get(p.id) || [] }));
+      renderAdmin();
+      renderArmador();
+    }
+
+    function metricasPed(p) {
+      let venta = 0, costo = 0, falt = 0;
+      (p.items || []).forEach(it => {
+        const sale = Math.max(0, calcUnid(it.cant, it.tipo, it.uxb) - calcUnid(it.faltante, it.tipo, it.uxb));
+        if (num(it.faltante) > 0) falt++;
+        venta += sale * num(it.precio_unit);
+        costo += sale * num(it.costo_iva);
+      });
+      const gan = venta - costo;
+      const marg = venta > 0 ? (gan / venta) * 100 : 0;
+      return { venta, costo, gan, marg, falt };
+    }
+
+    function badgeEst(est) {
+      if (est === 'APROBADO') return '<span class="badge ok">✅ APROBADO</span>';
+      if (est === 'REVISAR') return '<span class="badge warn">⚠️ REVISAR</span>';
+      if (est === 'RECHAZADO') return '<span class="badge bad">❌ RECHAZADO</span>';
+      return '<span class="badge pend">🕒 PENDIENTE</span>';
+    }
+
+    function cumpleFiltroComun(p, desde, hasta, clienteTxt, faltFiltro) {
+      const fPed = fechaLocalIso(p.creado_en);
+      if (desde && (!fPed || fPed < desde)) return false;
+      if (hasta && (!fPed || fPed > hasta)) return false;
+      if (clienteTxt) {
+        const q = clienteTxt.toLowerCase();
+        const ent = String(p.entidad || '').toLowerCase();
+        const nom = String(p.nombre_cliente || '').toLowerCase();
+        if (!ent.includes(q) && !nom.includes(q)) return false;
+      }
+      const m = metricasPed(p);
+      if (faltFiltro === 'CON_FALTANTES' && m.falt === 0) return false;
+      if (faltFiltro === 'SIN_FALTANTES' && m.falt > 0) return false;
+      return true;
+    }
+
+    function obtenerPedidosFiltradosAdmin() {
+      const desde = document.getElementById('adminFechaDesde').value;
+      const hasta = document.getElementById('adminFechaHasta').value;
+      const cli = document.getElementById('adminFiltroCliente').value.trim();
+      const op = document.getElementById('adminFiltroOperador').value.trim().toLowerCase();
+      const est = document.getElementById('filtroEstadoAdmin').value;
+      const falt = document.getElementById('adminFiltroFaltantes').value;
+
+      return pedidosCache.filter(p => {
+        if (!cumpleFiltroComun(p, desde, hasta, cli, falt)) return false;
+        if (est !== 'TODOS' && p.estado_admin !== est) return false;
+        if (op && !String(p.operador || '').toLowerCase().includes(op)) return false;
+        return true;
+      });
+    }
+
+    function limpiarFiltrosAdmin() {
+      document.getElementById('adminFechaDesde').value = '';
+      document.getElementById('adminFechaHasta').value = '';
+      document.getElementById('adminFiltroCliente').value = '';
+      document.getElementById('adminFiltroOperador').value = '';
+      document.getElementById('filtroEstadoAdmin').value = 'TODOS';
+      document.getElementById('adminFiltroFaltantes').value = 'TODOS';
+      renderAdmin();
+    }
+
+    function exportarAdminExcel() {
+      if (rolActivo !== 'admin') return;
+      const lista = obtenerPedidosFiltradosAdmin();
+      if (!lista.length) return alert('No hay pedidos filtrados para exportar.');
+
+      const filasResumen = lista.map(p => {
+        const m = metricasPed(p);
+        return {
+          'Fecha / Hora': formatoFechaHora(p),
+          'ID Pedido': p.id,
+          'ENTIDAD': p.entidad,
+          'NOMBRE': p.nombre_cliente,
+          'Operador': p.operador,
+          'Faltantes': m.falt,
+          'Venta ($)': Number(m.venta.toFixed(2)),
+          'Costo ($)': Number(m.costo.toFixed(2)),
+          'Ganancia ($)': Number(m.gan.toFixed(2)),
+          'Margen (%)': Number(m.marg.toFixed(2)),
+          'Estado': p.estado_admin,
+          'Armado': p.armado ? 'ARMADO' : 'PENDIENTE'
+        };
+      });
+
+      const filasDetalle = [];
+      lista.forEach(p => {
+        (p.items || []).forEach(it => {
+          const sale = Math.max(0, calcUnid(it.cant, it.tipo, it.uxb) - calcUnid(it.faltante, it.tipo, it.uxb));
+          const subV = sale * num(it.precio_unit);
+          const subC = sale * num(it.costo_iva);
+          const marg = subV > 0 ? ((subV - subC) / subV) * 100 : 0;
+          filasDetalle.push({
+            'Fecha / Hora': formatoFechaHora(p),
+            'ENTIDAD': p.entidad,
+            'NOMBRE Cliente': p.nombre_cliente,
+            'Estado Pedido': p.estado_admin,
+            'COD': it.cod,
+            'Artículo': it.nombre,
+            'Tipo': it.tipo,
+            'UXB': num(it.uxb),
+            'Pedida': num(it.cant),
+            'Faltante': num(it.faltante),
+            'Sale (Unid.)': sale,
+            'Costo Unit. ($)': Number(num(it.costo_iva).toFixed(2)),
+            'Precio Unit. ($)': Number(num(it.precio_unit).toFixed(2)),
+            'Subtotal ($)': Number(subV.toFixed(2)),
+            'Margen (%)': Number(marg.toFixed(1))
+          });
+        });
+      });
+
+      const wb = XLSX.utils.book_new();
+      const wsResumen = XLSX.utils.json_to_sheet(filasResumen);
+      const wsDetalle = XLSX.utils.json_to_sheet(filasDetalle);
+      XLSX.utils.book_append_sheet(wb, wsResumen, 'Resumen_Pedidos');
+      XLSX.utils.book_append_sheet(wb, wsDetalle, 'Detalle_Items');
+
+      const hoy = new Date().toISOString().slice(0, 10);
+      XLSX.writeFile(wb, `MaxiOfertas_Pedidos_${hoy}.xlsx`);
+    }
+
+    function renderAdmin() {
+      if (rolActivo !== 'admin') return;
+      const min = num(document.getElementById('margenMin').value);
+      const lista = obtenerPedidosFiltradosAdmin();
+
+      let totV = 0, totC = 0, totG = 0;
+      lista.forEach(p => {
+        const m = metricasPed(p);
+        totV += m.venta;
+        totC += m.costo;
+        totG += m.gan;
+      });
+      const margProm = totV > 0 ? (totG / totV) * 100 : 0;
+
+      document.getElementById('kpiAdminCant').textContent = lista.length;
+      document.getElementById('kpiAdminVenta').textContent = '$' + totV.toFixed(2);
+      document.getElementById('kpiAdminGanancia').textContent = '$' + totG.toFixed(2);
+      document.getElementById('kpiAdminMargen').textContent = margProm.toFixed(2) + '%';
+
+      document.getElementById('tablaAdmin').innerHTML = lista.length ? lista.map(p => {
+        const m = metricasPed(p);
+        return `<tr>
+          <td>${formatoFechaHora(p)}</td><td><strong>${p.entidad}</strong></td><td>${p.nombre_cliente}</td><td>${p.operador}</td>
+          <td>${m.falt}</td><td>$${m.venta.toFixed(2)}</td><td>$${m.costo.toFixed(2)}</td><td>$${m.gan.toFixed(2)}</td>
+          <td style="font-weight:700;color:${m.marg >= min ? '#16a34a' : '#dc2626'}">${m.marg.toFixed(2)}%</td>
+          <td>${badgeEst(p.estado_admin)}</td>
+          <td>${p.armado ? '✅ Armado' : '⏳ Pend.'}</td>
+          <td><button type="button" class="btn-primary" style="padding:4px 9px;" onclick="abrirAdminDetalle('${p.id}')">Analizar</button></td>
+        </tr>`;
+      }).join('') : '<tr><td colspan="12" style="text-align:center; color:#71717a;">No hay pedidos que coincidan con los filtros.</td></tr>';
+    }
+
+    function abrirAdminDetalle(id) {
+      const p = pedidosCache.find(x => x.id === id);
+      if (!p) return;
+      adminIdActual = id;
+      const m = metricasPed(p);
+      document.getElementById('boxAdminDetalle').classList.add('show');
+      document.getElementById('tituloAdminDetalle').textContent = `Entidad ${p.entidad} — ${p.nombre_cliente} (${formatoFechaHora(p)})`;
+      document.getElementById('metaAdminDetalle').textContent = `Venta: $${m.venta.toFixed(2)} | Costo: $${m.costo.toFixed(2)} | Ganancia: $${m.gan.toFixed(2)} | Margen: ${m.marg.toFixed(2)}%`;
+
+      document.getElementById('tablaAdminDetalle').innerHTML = (p.items || []).map(it => {
+        const sale = Math.max(0, calcUnid(it.cant, it.tipo, it.uxb) - calcUnid(it.faltante, it.tipo, it.uxb));
+        const subV = sale * num(it.precio_unit);
+        const subC = sale * num(it.costo_iva);
+        const marg = subV > 0 ? ((subV - subC) / subV) * 100 : 0;
+        return `<tr>
+          <td>${it.cod}</td><td>${it.nombre}</td><td>${it.tipo}</td><td>${it.uxb}</td><td>${it.cant}</td>
+          <td><input type="number" min="0" value="${it.faltante}" style="width:70px;" onchange="editarItemNube(${it.id}, 'faltante', this.value)" /></td>
+          <td><strong>${sale}</strong></td><td>$${num(it.costo_iva).toFixed(2)}</td>
+          <td><input type="number" step="0.0001" value="${it.precio_unit}" style="width:95px;" onchange="editarItemNube(${it.id}, 'precio_unit', this.value)" /></td>
+          <td>$${subV.toFixed(2)}</td><td>${marg.toFixed(1)}%</td>
+        </tr>`;
+      }).join('');
+    }
+
+    async function editarItemNube(itemId, campo, val) {
+      await db.from('pedido_items').update({ [campo]: num(val) }).eq('id', itemId);
+      await cargarPedidosDesdeNube();
+      if (rolActivo === 'admin' && adminIdActual) abrirAdminDetalle(adminIdActual);
+      if (rolActivo === 'armador' && armadorIdActual) abrirArmadorDetalle(armadorIdActual);
+    }
+
+    async function cambiarEstadoPedido(nuevoEstado) {
+      if (!adminIdActual) return;
+      await db.from('pedidos').update({ estado_admin: nuevoEstado }).eq('id', adminIdActual);
+      await cargarPedidosDesdeNube();
+      abrirAdminDetalle(adminIdActual);
+    }
+
+    async function borrarPedidoAdmin() {
+      if (!adminIdActual) return;
+      const p = pedidosCache.find(x => x.id === adminIdActual);
+      const desc = p ? `Entidad ${p.entidad} — ${p.nombre_cliente} (${p.id})` : adminIdActual;
+      if (!confirm(`¿Seguro que querés borrar definitivamente esta pre factura?\n${desc}`)) return;
+
+      const { error: errItems } = await db.from('pedido_items').delete().eq('pedido_id', adminIdActual);
+      if (errItems) return alert('Error borrando ítems del pedido: ' + errItems.message);
+
+      const { error: errPed } = await db.from('pedidos').delete().eq('id', adminIdActual);
+      if (errPed) return alert('Error borrando el pedido: ' + errPed.message);
+
+      adminIdActual = null;
+      document.getElementById('boxAdminDetalle').classList.remove('show');
+      await cargarPedidosDesdeNube();
+      alert('Pre factura borrada correctamente.');
+    }
+
+    async function copiarAvisoAdmin() {
+      const p = pedidosCache.find(x => x.id === adminIdActual);
+      if (!p) return;
+      const m = metricasPed(p);
+      const falt = (p.items || []).filter(i => num(i.faltante) > 0).map(i => `- COD ${i.cod} (${i.nombre}): falta ${i.faltante} ${i.tipo}`);
+      const msg = `*MAXI OFERTAS — Entidad ${p.entidad}* — ${p.nombre_cliente}\nEstado: ${p.estado_admin} (Margen: ${m.marg.toFixed(2)}%)\n` +
+        (falt.length ? `\n*Faltantes:*\n${falt.join('\n')}` : '\nSin faltantes.');
+      const ok = await copiarTextoSeguro(msg);
+      alert(ok ? 'Copiado para WhatsApp.' : 'No se pudo copiar automáticamente; probá de nuevo.');
+    }
+
+    function limpiarFiltrosArmador() {
+      document.getElementById('armFechaDesde').value = '';
+      document.getElementById('armFechaHasta').value = '';
+      document.getElementById('armFiltroCliente').value = '';
+      document.getElementById('filtroArmador').value = 'PENDIENTES';
+      document.getElementById('armFiltroFaltantes').value = 'TODOS';
+      renderArmador();
+    }
+
+    function renderArmador() {
+      const desde = document.getElementById('armFechaDesde').value;
+      const hasta = document.getElementById('armFechaHasta').value;
+      const cli = document.getElementById('armFiltroCliente').value.trim();
+      const filtro = document.getElementById('filtroArmador').value;
+      const falt = document.getElementById('armFiltroFaltantes').value;
+
+      const aprobados = pedidosCache.filter(p => {
+        if (p.estado_admin !== 'APROBADO') return false;
+        if (!cumpleFiltroComun(p, desde, hasta, cli, falt)) return false;
+        if (filtro === 'ARMADOS') return !!p.armado;
+        if (filtro === 'PENDIENTES') return !p.armado;
+        return true;
+      });
+
+      document.getElementById('tablaArmador').innerHTML = aprobados.length ? aprobados.map(p => {
+        const m = metricasPed(p);
+        return `<tr>
+          <td>${formatoFechaHora(p)}</td><td><strong>${p.entidad}</strong></td><td>${p.nombre_cliente}</td><td>${p.direccion_cliente}</td>
+          <td>${m.falt}</td><td>${p.armado ? '<span class="badge ok">✅ ARMADO</span>' : '<span class="badge warn">⏳ PENDIENTE</span>'}</td>
+          <td><button type="button" class="btn-primary" style="padding:4px 9px;" onclick="abrirArmadorDetalle('${p.id}')">${p.armado ? 'Ver / Imprimir' : 'Armar / Imprimir'}</button></td>
+        </tr>`;
+      }).join('') : '<tr><td colspan="7" style="text-align:center; color:#71717a;">No hay pedidos aprobados con esos filtros.</td></tr>';
+    }
+
+    function abrirArmadorDetalle(id) {
+      const p = pedidosCache.find(x => x.id === id);
+      if (!p) return;
+      armadorIdActual = id;
+      document.getElementById('boxArmadorDetalle').classList.add('show');
+      document.getElementById('tituloArmadorDetalle').textContent = `Entidad ${p.entidad} — ${p.nombre_cliente}`;
+      document.getElementById('dirArmadorDetalle').textContent = `Dirección: ${p.direccion_cliente} | Fecha/Hora: ${formatoFechaHora(p)}`;
+      document.getElementById('tablaArmadorDetalle').innerHTML = (p.items || []).map(it => {
+        const prep = Math.max(0, calcUnid(it.cant, it.tipo, it.uxb) - calcUnid(it.faltante, it.tipo, it.uxb));
+        return `<tr>
+          <td><strong>${it.cod}</strong></td><td>${it.nombre}</td><td>${it.tipo}</td><td>${it.uxb}</td><td>${it.cant}</td>
+          <td><input type="number" min="0" value="${it.faltante}" style="width:70px;" onchange="editarItemNube(${it.id}, 'faltante', this.value)" /></td>
+          <td><strong>${prep} unid.</strong></td>
+        </tr>`;
+      }).join('');
+    }
+
+    async function marcarArmadoNube(estadoArmado) {
+      if (!armadorIdActual) return;
+      await db.from('pedidos').update({ armado: estadoArmado }).eq('id', armadorIdActual);
+      await cargarPedidosDesdeNube();
+      abrirArmadorDetalle(armadorIdActual);
+    }
+
+    async function copiarAvisoArmador() {
+      const p = pedidosCache.find(x => x.id === armadorIdActual);
+      if (!p) return;
+      const falt = (p.items || []).filter(i => num(i.faltante) > 0).map(i => `- COD ${i.cod} (${i.nombre}): falta ${i.faltante} ${i.tipo}`);
+      const msg = `*MAXI OFERTAS — ARMADO — Entidad ${p.entidad}* (${p.nombre_cliente})\nEstado: ${p.armado ? 'ARMADO ✅' : 'PENDIENTE ⏳'}\n` +
+        (falt.length ? `\n*Faltantes:*\n${falt.join('\n')}` : '\nSin faltantes.');
+      const ok = await copiarTextoSeguro(msg);
+      alert(ok ? 'Copiado para WhatsApp.' : 'No se pudo copiar automáticamente; probá de nuevo.');
+    }
+
+    function escHtml(v) {
+      return String(v ?? '')
+        .replace(/&/g, '&amp;')
+        .replace(/</g, '&lt;')
+        .replace(/>/g, '&gt;')
+        .replace(/"/g, '&quot;');
+    }
+
+    function fmtPesos(v) {
+      return num(v).toLocaleString('es-AR', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+    }
+
+    function imprimirPedido(id) {
+      const p = pedidosCache.find(x => x.id === id);
+      if (!p) return;
+
+      const cli = clientesMap.get(normCod(p.entidad));
+      const telefono = cli && cli.telefono ? cli.telefono : '-';
+      const logoSrc = document.getElementById('logoMaxiOfertas')?.getAttribute('src') || '';
+      const fechaImp = new Date().toLocaleString('es-AR', { dateStyle: 'short', timeStyle: 'short' });
+      const tituloHoja = p.armado ? 'PEDIDO ARMADO — PARA FACTURAR' : 'PEDIDO PARA ARMAR';
+      const estadoHoja = `${escHtml(p.estado_admin)} · ${p.armado ? 'ARMADO' : 'PENDIENTE DE ARMAR'}`;
+
+      let totalFacturar = 0;
+      let totalUnid = 0;
+      let itemsFacturados = 0;
+      const listaFaltantes = [];
+
+      const filasHtml = (p.items || []).map(it => {
+        const cant = num(it.cant);
+        const falt = num(it.faltante);
+        const uxb = Math.max(1, num(it.uxb) || 1);
+        const sale = Math.max(0, calcUnid(cant, it.tipo, uxb) - calcUnid(falt, it.tipo, uxb));
+        const precio = num(it.precio_unit);
+        const sub = sale * precio;
+
+        totalFacturar += sub;
+        totalUnid += sale;
+        if (sale > 0) itemsFacturados++;
+        if (falt > 0) {
+          listaFaltantes.push(`COD ${escHtml(it.cod)} — ${escHtml(it.nombre)}: faltan ${falt} ${escHtml(it.tipo)}`);
+        }
+
+        const clsCero = sale === 0 ? ' class="imp-cero"' : '';
+        return `<tr${clsCero}>
+          <td><strong>${escHtml(it.cod)}</strong></td>
+          <td>${escHtml(it.nombre)}</td>
+          <td class="imp-center">${escHtml(it.tipo)}</td>
+          <td class="imp-center">${uxb}</td>
+          <td class="imp-center">${cant}</td>
+          <td class="imp-center">${falt}</td>
+          <td class="imp-center"><strong>${sale}</strong></td>
+          <td class="imp-num">$${fmtPesos(precio)}</td>
+          <td class="imp-num"><strong>$${fmtPesos(sub)}</strong></td>
+        </tr>`;
+      }).join('');
+
+      const bloqueFaltantes = listaFaltantes.length
+        ? `<div class="imp-faltantes"><strong>Faltantes informados (${listaFaltantes.length}):</strong><br/>${listaFaltantes.join('<br/>')}</div>`
+        : '';
+
+      const area = document.getElementById('areaImpresion');
+      area.innerHTML = `
+        <div class="imp-header">
+          <div>${logoSrc ? `<img class="imp-logo" src="${logoSrc}" alt="Maxi Ofertas" />` : '<strong>MAXI OFERTAS</strong>'}</div>
+          <div class="imp-titulo">
+            <h2>${tituloHoja}</h2>
+            <p>Precios publicados vigentes del pedido · Impreso: ${escHtml(fechaImp)}</p>
+          </div>
+        </div>
+
+        <div class="imp-meta">
+          <div><strong>ENTIDAD:</strong> ${escHtml(p.entidad)}</div>
+          <div><strong>ID PEDIDO:</strong> ${escHtml(p.id)}</div>
+          <div><strong>CLIENTE:</strong> ${escHtml(p.nombre_cliente)}</div>
+          <div><strong>FECHA / HORA PEDIDO:</strong> ${escHtml(formatoFechaHora(p))}</div>
+          <div><strong>DIRECCIÓN:</strong> ${escHtml(p.direccion_cliente)}</div>
+          <div><strong>VENDEDOR / OPERADOR:</strong> ${escHtml(p.operador)}</div>
+          <div><strong>TELÉFONO:</strong> ${escHtml(telefono)}</div>
+          <div><strong>ESTADO:</strong> ${estadoHoja}</div>
+        </div>
+
+        <table class="imp-table">
+          <thead>
+            <tr>
+              <th>COD</th>
+              <th>ARTÍCULO</th>
+              <th class="imp-center">TIPO</th>
+              <th class="imp-center">UXB</th>
+              <th class="imp-center">PEDIDA</th>
+              <th class="imp-center">FALT.</th>
+              <th class="imp-center">A FACTURAR (UNID.)</th>
+              <th class="imp-num">PRECIO UNIT.</th>
+              <th class="imp-num">SUBTOTAL</th>
+            </tr>
+          </thead>
+          <tbody>
+            ${filasHtml || '<tr><td colspan="9" class="imp-center">Sin artículos cargados.</td></tr>'}
+          </tbody>
+        </table>
+
+        <div class="imp-totales">
+          <div class="imp-resumen-izq">
+            <div><strong>Artículos a facturar:</strong> ${itemsFacturados} de ${(p.items || []).length}</div>
+            <div><strong>Total unidades a facturar:</strong> ${totalUnid} unid.</div>
+            <div><strong>Artículos con faltante:</strong> ${listaFaltantes.length}</div>
+          </div>
+          <div class="imp-total-box">
+            <span>Total a facturar</span>
+            <strong>$${fmtPesos(totalFacturar)}</strong>
+          </div>
+        </div>
+
+        ${bloqueFaltantes}
+
+        <div class="imp-firmas">
+          <div class="imp-firma-linea">Armado por</div>
+          <div class="imp-firma-linea">Facturado por</div>
+          <div class="imp-firma-linea">N° Comprobante / Factura</div>
+        </div>
+      `;
+
+      window.print();
+    }
+
+    function leerExcel(file, cb) {
+      const reader = new FileReader();
+      reader.onload = e => {
+        const wb = XLSX.read(new Uint8Array(e.target.result), { type: 'array' });
+        const sheetName = wb.SheetNames.includes('clientes') ? 'clientes' : wb.SheetNames[0];
+        cb(XLSX.utils.sheet_to_json(wb.Sheets[sheetName], { defval: '' }));
+      };
+      reader.readAsArrayBuffer(file);
+    }
+
+    function subirClientesNube(ev) {
+      const file = ev.target.files[0];
+      if (!file) return;
+      const msgEl = document.getElementById('msgClientesNube');
+      msgEl.className = 'hint';
+      msgEl.textContent = 'Leyendo archivo de clientes...';
+
+      leerExcel(file, async rows => {
+        const dedup = new Map();
+        rows.forEach(r => {
+          const entidad = normCod(r['ENTIDAD'] ?? r['entidad'] ?? '');
+          if (!entidad) return;
+          const rawNombre = String(r['NOMBRE'] ?? r['nombre'] ?? '').trim();
+          dedup.set(entidad, {
+            entidad,
+            nombre: rawNombre || ('SIN NOMBRE ' + entidad),
+            direccion: String(r['DIRECCIÓN'] ?? r['DIRECCION'] ?? r['direccion'] ?? '').trim(),
+            localidad: String(r['LOCALIDAD'] ?? r['localidad'] ?? '').trim(),
+            telefono: String(r['TELEFONO'] ?? r['telefono'] ?? '').trim()
+          });
+        });
+        const mapped = Array.from(dedup.values());
+
+        for (let i = 0; i < mapped.length; i += 500) {
+          msgEl.textContent = `Subiendo clientes: ${Math.min(i + 500, mapped.length).toLocaleString()} / ${mapped.length.toLocaleString()}...`;
+          const { error } = await db.from('clientes').upsert(mapped.slice(i, i + 500));
+          if (error) {
+            msgEl.className = 'hint err-txt';
+            msgEl.textContent = 'Error subiendo clientes: ' + error.message;
+            return;
+          }
+        }
+        msgEl.className = 'hint ok-txt';
+        msgEl.textContent = `Subidos ${mapped.length.toLocaleString()} clientes a Supabase ✓`;
+        await cargarMaestrosNube();
+      });
+    }
+
+    function subirPreciosNube(ev) {
+      const file = ev.target.files[0];
+      if (!file) return;
+      const msgEl = document.getElementById('msgPreciosNube');
+      msgEl.className = 'hint';
+      msgEl.textContent = 'Leyendo archivo de precios...';
+
+      leerExcel(file, async rows => {
+        const dedup = new Map();
+        rows.forEach(r => {
+          const cod = normCod(r['COD'] ?? r['cod'] ?? '');
+          const nombre = String(r['NOMBRE'] ?? r['nombre'] ?? '').trim();
+          if (!cod || !nombre) return;
+          const uxbClean = Math.max(1, Math.round(num(r['UXB'] ?? r['uxb'] ?? 1)) || 1);
+          dedup.set(cod, {
+            cod,
+            nombre,
+            uxb: uxbClean,
+            stock: num(r['STOCK']),
+            costo_iva: num(r['COSTO C/IVA']),
+            precio_uni: num(r['PRECIO UNI / OFERTA SI APLCIA']),
+            cant2: num(r['DTO X CANT2']),
+            precio2: num(r['PRECIO2']),
+            cant3: num(r['DTO X CANT3']),
+            precio3: num(r['PRECIO3'])
+          });
+        });
+        const mapped = Array.from(dedup.values());
+
+        for (let i = 0; i < mapped.length; i += 500) {
+          msgEl.textContent = `Subiendo precios: ${Math.min(i + 500, mapped.length).toLocaleString()} / ${mapped.length.toLocaleString()}...`;
+          const { error } = await db.from('articulos').upsert(mapped.slice(i, i + 500));
+          if (error) {
+            msgEl.className = 'hint err-txt';
+            msgEl.textContent = 'Error subiendo precios: ' + error.message;
+            return;
+          }
+        }
+        msgEl.className = 'hint ok-txt';
+        msgEl.textContent = `Subidos ${mapped.length.toLocaleString()} artículos a Supabase ✓`;
+        await cargarMaestrosNube();
+      });
+    }
+
+    iniciar();
+  </script>
+</body>
+</html>
