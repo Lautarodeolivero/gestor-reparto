@@ -291,7 +291,7 @@
         <div class="filter-grid">
           <div style="grid-column: span 2;">
             <label>Buscar artículo (COD o Nombre)</label>
-            <input id="consultaFiltroTexto" type="text" placeholder="Ej: 16378 o Gaseosa..." oninput="renderConsultaPrecios()" />
+            <input id="consultaFiltroTexto" type="text" placeholder="Ej: 2, 16378 o Gaseosa..." oninput="renderConsultaPrecios()" />
           </div>
           <div>
             <label>Lista a consultar</label>
@@ -533,7 +533,7 @@
         <div class="filter-grid">
           <div style="grid-column: span 2;">
             <label>Buscar artículo (COD o Nombre)</label>
-            <input id="adminArtPrecioFiltro" type="text" placeholder="Ej: 16378 o Gaseosa..." oninput="renderAdminPreciosEditables()" />
+            <input id="adminArtPrecioFiltro" type="text" placeholder="Ej: 2, 16378 o Gaseosa..." oninput="renderAdminPreciosEditables()" />
           </div>
           <div>
             <label>Mostrar</label>
@@ -668,6 +668,27 @@
       const partes = f ? f.split('-') : [];
       const fechaCorta = partes.length === 3 ? `${partes[2]}/${partes[1]}` : '';
       return [fechaCorta, p.hora].filter(Boolean).join(' ');
+    }
+
+    function puntajeCoincidenciaArt(a, q, qSinCeros) {
+      const cod = String(a.cod || '').toLowerCase();
+      const codSinCeros = cod.replace(/^0+/, '');
+      if (cod === q || (qSinCeros && codSinCeros === qSinCeros)) return 0;
+      if (cod.startsWith(q) || (qSinCeros && codSinCeros.startsWith(qSinCeros))) return 1;
+      if (cod.includes(q)) return 2;
+      return 3;
+    }
+
+    function ordenarCoincidenciasArt(lista, qRaw) {
+      const q = String(qRaw || '').trim().toLowerCase();
+      if (!q) return lista;
+      const qSinCeros = q.replace(/^0+/, '');
+      return [...lista].sort((a, b) => {
+        const pa = puntajeCoincidenciaArt(a, q, qSinCeros);
+        const pb = puntajeCoincidenciaArt(b, q, qSinCeros);
+        if (pa !== pb) return pa - pb;
+        return String(a.cod || '').localeCompare(String(b.cod || ''), 'es', { numeric: true });
+      });
     }
 
     function mostrarBarraCarga(tipo, mensaje, autoOcultarMs = 0) {
@@ -986,7 +1007,9 @@
         }
       });
 
-      articulosLista = Array.from(mapaUnicoArt.values());
+      articulosLista = Array.from(mapaUnicoArt.values()).sort((a, b) =>
+        String(a.cod || '').localeCompare(String(b.cod || ''), 'es', { numeric: true })
+      );
       cargandoMaestros = false;
 
       filtrarSelectorArticulo();
@@ -1013,7 +1036,7 @@
       });
 
       const limite = 100;
-      const mostrados = filtrados.slice(0, limite);
+      const mostrados = ordenarCoincidenciasArt(filtrados, q).slice(0, limite);
 
       if (!mostrados.length) {
         tbody.innerHTML = '<tr><td colspan="7" style="text-align:center; color:#71717a;">No hay artículos que coincidan con el filtro.</td></tr>';
@@ -1108,7 +1131,7 @@
       }
 
       const limite = 120;
-      const mostrados = filtrados.slice(0, limite);
+      const mostrados = ordenarCoincidenciasArt(filtrados, q).slice(0, limite);
 
       if (!mostrados.length) {
         tbody.innerHTML = '<tr><td colspan="8" style="text-align:center; color:#71717a;">No hay artículos que coincidan con la búsqueda.</td></tr>';
@@ -1209,7 +1232,10 @@
       const exacto = buscarArticuloPorCod(qRaw);
       const codExacto = exacto ? exacto.cod : '';
       const coincidencias = q
-        ? articulosLista.filter(a => a.cod.toLowerCase().includes(q) || String(a.nombre || '').toLowerCase().includes(q)).slice(0, 100)
+        ? ordenarCoincidenciasArt(
+            articulosLista.filter(a => a.cod.toLowerCase().includes(q) || String(a.nombre || '').toLowerCase().includes(q)),
+            q
+          ).slice(0, 100)
         : articulosLista.slice(0, 100);
 
       sel.innerHTML = '<option value="">— Elegir artículo (' + coincidencias.length + ') —</option>' +
