@@ -655,7 +655,7 @@
             <button type="button" class="btn-outline" onclick="recargarRuteo()">🔄 Actualizar</button>
           </div>
         </div>
-        <div id="msgGeocodificar" class="hint" style="margin-top:8px;">Solo se buscan coordenadas de clientes con pedidos activos y se guardan en Supabase para no repetir.</div>
+        <div id="msgGeocodificar" class="hint" style="margin-top:8px;">Salida fija desde <strong>MaxiOfertas Claypole (Av. Lacaze 5948)</strong>. Solo se buscan coordenadas de clientes con pedidos activos y se guardan en Supabase.</div>
       </div>
 
       <div id="mapaRuteo"></div>
@@ -701,15 +701,15 @@
             <div class="grid" style="margin-bottom:8px; gap:8px;">
               <div>
                 <label>Vehículo *</label>
-                <input id="viajeVehiculo" type="text" placeholder="Ej: Camioneta 1 / Kangoo" />
+                <input id="viajeVehiculo" type="text" placeholder="Ej: Camioneta 1 / Mercedes 913" />
               </div>
               <div>
                 <label>Chofer</label>
-                <input id="viajeChofer" type="text" placeholder="Ej: Juan" />
+                <input id="viajeChofer" type="text" placeholder="Ej: Pablo" />
               </div>
               <div>
                 <label>Zona</label>
-                <input id="viajeZona" type="text" placeholder="Ej: Quilmes / Varela" />
+                <input id="viajeZona" type="text" placeholder="Ej: Quilmes / Solano" />
               </div>
             </div>
             <button type="button" class="btn-primary" style="width:100%;" onclick="crearViaje()">➕ Crear viaje</button>
@@ -804,6 +804,14 @@
     const DOMINIO_INTERNO = 'maxiofertas.local';
     const FACTOR_RECARGO_REPARTO = 1.05;
     const COLORES_VIAJE = ['#c8281e', '#2563eb', '#16a34a', '#d97706', '#7c3aed', '#db2777', '#0891b2', '#4f46e5'];
+
+    // DEPÓSITO FIJO — MaxiOfertas Claypole
+    const DEPOSITO = {
+      nombre: 'Depósito MaxiOfertas Claypole',
+      direccion: 'Av. Lacaze 5948, B1849 Claypole, Provincia de Buenos Aires, Argentina',
+      lat: -34.7891,
+      lng: -58.3389
+    };
 
     const db = window.supabase.createClient(SUPABASE_URL, SUPABASE_KEY);
 
@@ -2255,12 +2263,56 @@
       return COLORES_VIAJE[idx % COLORES_VIAJE.length];
     }
 
+    function distanciaKm(lat1, lng1, lat2, lng2) {
+      const R = 6371;
+      const dLat = (lat2 - lat1) * Math.PI / 180;
+      const dLng = (lng2 - lng1) * Math.PI / 180;
+      const a = Math.sin(dLat / 2) * Math.sin(dLat / 2) +
+                Math.cos(lat1 * Math.PI / 180) * Math.cos(lat2 * Math.PI / 180) *
+                Math.sin(dLng / 2) * Math.sin(dLng / 2);
+      return R * 2 * Math.atan2(Math.sqrt(a), Math.sqrt(1 - a));
+    }
+
+    function ordenarParadasOptimas(paradas) {
+      const conGeo = [];
+      const sinGeo = [];
+      paradas.forEach(p => {
+        const cli = clientesMap.get(normCod(p.entidad));
+        const lat = cli ? num(cli.lat) : 0;
+        const lng = cli ? num(cli.lng) : 0;
+        if (lat !== 0 && lng !== 0) conGeo.push({ p, lat, lng });
+        else sinGeo.push(p);
+      });
+
+      const ordenadas = [];
+      let curLat = DEPOSITO.lat;
+      let curLng = DEPOSITO.lng;
+
+      while (conGeo.length > 0) {
+        let bestIdx = 0;
+        let bestDist = Infinity;
+        for (let i = 0; i < conGeo.length; i++) {
+          const d = distanciaKm(curLat, curLng, conGeo[i].lat, conGeo[i].lng);
+          if (d < bestDist) {
+            bestDist = d;
+            bestIdx = i;
+          }
+        }
+        const elegido = conGeo.splice(bestIdx, 1)[0];
+        ordenadas.push(elegido.p);
+        curLat = elegido.lat;
+        curLng = elegido.lng;
+      }
+
+      return ordenadas.concat(sinGeo);
+    }
+
     function inicializarMapaRuteo() {
       if (typeof L === 'undefined') return;
       const el = document.getElementById('mapaRuteo');
       if (!el) return;
       if (!mapaRuteo) {
-        mapaRuteo = L.map('mapaRuteo').setView([-34.75, -58.31], 11);
+        mapaRuteo = L.map('mapaRuteo').setView([DEPOSITO.lat, DEPOSITO.lng], 12);
         L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', {
           attribution: '&copy; OpenStreetMap'
         }).addTo(mapaRuteo);
@@ -2284,7 +2336,6 @@
       const viajesDelDia = viajesCache.filter(v => !v.fecha || v.fecha === fechaSel);
       const aprobados = obtenerPedidosAprobadosParaRuteo();
 
-      // Localidades disponibles
       const conteoLoc = new Map();
       aprobados.forEach(p => {
         if (p.viaje_id) return;
@@ -2301,7 +2352,6 @@
         .map(([loc, cnt]) => `<span class="loc-chip" onclick="filtrarRuteoPorLoc('${escHtml(loc)}')">${escHtml(loc)} (${cnt})</span>`)
         .join('') || '<span class="hint">Todos los pedidos aprobados ya están asignados a un viaje.</span>';
 
-      // Combo viaje destino
       const destActual = selDest.value;
       selDest.innerHTML = '<option value="">— Elegir viaje / camión destino —</option>' +
         viajesDelDia.map(v => `<option value="${escHtml(v.id)}" ${v.id === destActual ? 'selected' : ''}>🚚 ${escHtml(v.vehiculo)}${v.chofer ? ' · ' + escHtml(v.chofer) : ''}${v.zona ? ' (' + escHtml(v.zona) + ')' : ''}</option>`).join('');
@@ -2335,17 +2385,17 @@
         </tr>`;
       }).join('') : '<tr><td colspan="6" style="text-align:center; color:#71717a;">No hay pedidos para mostrar.</td></tr>';
 
-      // Tarjetas de viajes del día
       listaViajesEl.innerHTML = viajesDelDia.length ? viajesDelDia.map(v => {
         const col = colorViaje(v.id);
-        const paradas = aprobados.filter(p => p.viaje_id === v.id);
+        const paradasRaw = aprobados.filter(p => p.viaje_id === v.id);
+        const paradas = ordenarParadasOptimas(paradasRaw);
         const totVenta = paradas.reduce((acc, p) => acc + metricasPed(p).venta, 0);
         const totUnid = paradas.reduce((acc, p) => acc + metricasPed(p).unidTotal, 0);
 
-        const paradasHtml = paradas.length ? paradas.map(p => `
+        const paradasHtml = paradas.length ? paradas.map((p, i) => `
           <div class="viaje-parada">
             <div>
-              <strong>${escHtml(p.entidad)}</strong> ${escHtml(p.nombre_cliente)}
+              <strong>${i + 1}°.</strong> <strong>${escHtml(p.entidad)}</strong> ${escHtml(p.nombre_cliente)}
               <span class="hint" style="display:block; margin:0;">${escHtml(p.direccion_cliente)}</span>
             </div>
             <button type="button" class="btn-danger" style="padding:2px 7px; font-size:0.75rem;" onclick="quitarPedidoDeViaje('${escHtml(p.id)}')" title="Quitar del viaje">✕</button>
@@ -2437,6 +2487,17 @@
       if (!mapaRuteo || !capaMarkersRuteo) return;
       capaMarkersRuteo.clearLayers();
       const bounds = [];
+
+      // Pin fijo del depósito
+      L.circleMarker([DEPOSITO.lat, DEPOSITO.lng], {
+        radius: 10,
+        fillColor: '#18181b',
+        color: '#facc15',
+        weight: 3,
+        opacity: 1,
+        fillOpacity: 1
+      }).addTo(capaMarkersRuteo).bindPopup(`<strong>🏠 ${escHtml(DEPOSITO.nombre)}</strong><br/>${escHtml(DEPOSITO.direccion)}`);
+      bounds.push([DEPOSITO.lat, DEPOSITO.lng]);
 
       obtenerPedidosAprobadosParaRuteo().forEach(p => {
         const cli = clientesMap.get(normCod(p.entidad));
@@ -2589,36 +2650,42 @@
     async function copiarRutaWhatsapp(viajeId) {
       const v = viajesCache.find(x => x.id === viajeId);
       if (!v) return;
-      const paradas = obtenerPedidosAprobadosParaRuteo().filter(p => p.viaje_id === viajeId);
-      if (!paradas.length) return alert('Este viaje no tiene paradas todavía.');
+      const paradasRaw = obtenerPedidosAprobadosParaRuteo().filter(p => p.viaje_id === viajeId);
+      if (!paradasRaw.length) return alert('Este viaje no tiene paradas todavía.');
+      const paradas = ordenarParadasOptimas(paradasRaw);
 
       const lineas = paradas.map((p, i) => {
         const cli = clientesMap.get(normCod(p.entidad));
         const tel = cli && cli.telefono ? ` | Tel: ${cli.telefono}` : '';
         return `${i + 1}. *${p.nombre_cliente}* (Ent. ${p.entidad})\n   ${p.direccion_cliente}${tel}`;
       });
-      const msg = `*MAXI OFERTAS — HOJA DE RUTA*\n🚚 ${v.vehiculo}${v.chofer ? ' | Chofer: ' + v.chofer : ''}${v.zona ? ' | Zona: ' + v.zona : ''}\n📅 ${v.fecha || ''}\n\n${lineas.join('\n\n')}`;
+      const msg = `*MAXI OFERTAS — HOJA DE RUTA (ORDENADA)*\n🚚 ${v.vehiculo}${v.chofer ? ' | Chofer: ' + v.chofer : ''}${v.zona ? ' | Zona: ' + v.zona : ''}\n📅 ${v.fecha || ''}\n🏠 Salida: ${DEPOSITO.direccion}\n\n${lineas.join('\n\n')}`;
       const ok = await copiarTextoSeguro(msg);
       alert(ok ? 'Hoja de ruta copiada para WhatsApp ✓' : 'No se pudo copiar automáticamente.');
     }
 
     function abrirGoogleMapsViaje(viajeId) {
-      const paradas = obtenerPedidosAprobadosParaRuteo().filter(p => p.viaje_id === viajeId);
-      if (!paradas.length) return alert('Este viaje no tiene paradas todavía.');
+      const paradasRaw = obtenerPedidosAprobadosParaRuteo().filter(p => p.viaje_id === viajeId);
+      if (!paradasRaw.length) return alert('Este viaje no tiene paradas todavía.');
+      const paradas = ordenarParadasOptimas(paradasRaw);
+
       const dirs = paradas.map(p => {
         const cli = clientesMap.get(normCod(p.entidad));
         if (cli && cli.lat && cli.lng) return `${cli.lat},${cli.lng}`;
         return `${String(p.direccion_cliente || '').replace(' - ', ', ')}, Buenos Aires, Argentina`;
       });
+
+      const origin = encodeURIComponent(DEPOSITO.direccion);
       const dest = encodeURIComponent(dirs[dirs.length - 1]);
       const wp = dirs.length > 1 ? '&waypoints=' + encodeURIComponent(dirs.slice(0, -1).join('|')) : '';
-      window.open(`https://www.google.com/maps/dir/?api=1&destination=${dest}${wp}&travelmode=driving`, '_blank');
+      window.open(`https://www.google.com/maps/dir/?api=1&origin=${origin}&destination=${dest}${wp}&travelmode=driving`, '_blank');
     }
 
     function imprimirHojaRuta(viajeId) {
       const v = viajesCache.find(x => x.id === viajeId);
       if (!v) return;
-      const paradas = obtenerPedidosAprobadosParaRuteo().filter(p => p.viaje_id === viajeId);
+      const paradasRaw = obtenerPedidosAprobadosParaRuteo().filter(p => p.viaje_id === viajeId);
+      const paradas = ordenarParadasOptimas(paradasRaw);
       const logoSrc = document.getElementById('logoMaxiOfertas')?.getAttribute('src') || '';
       const fechaImp = new Date().toLocaleString('es-AR', { dateStyle: 'short', timeStyle: 'short' });
 
@@ -2645,14 +2712,14 @@
           <div>${logoSrc ? `<img class="imp-logo" src="${logoSrc}" alt="Maxi Ofertas" />` : '<strong>MAXI OFERTAS</strong>'}</div>
           <div class="imp-titulo">
             <h2>HOJA DE RUTA — ${escHtml(v.vehiculo.toUpperCase())}</h2>
-            <p>Fecha reparto: ${escHtml(v.fecha || '')} · Impreso: ${escHtml(fechaImp)}</p>
+            <p>Salida: ${escHtml(DEPOSITO.direccion)} · Impreso: ${escHtml(fechaImp)}</p>
           </div>
         </div>
         <div class="imp-meta">
           <div><strong>VEHÍCULO:</strong> ${escHtml(v.vehiculo)}</div>
           <div><strong>CHOFER:</strong> ${escHtml(v.chofer || '-')}</div>
           <div><strong>ZONA:</strong> ${escHtml(v.zona || '-')}</div>
-          <div><strong>PARADAS:</strong> ${paradas.length}</div>
+          <div><strong>PARADAS (ORDEN ÓPTIMO):</strong> ${paradas.length}</div>
         </div>
         <table class="imp-table">
           <thead>
