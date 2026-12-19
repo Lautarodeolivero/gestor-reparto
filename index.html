@@ -44,6 +44,9 @@
     .load-bar.error { background: #fee2e2; color: #991b1b; border-bottom-color: #fca5a5; }
     .load-bar-close { background: transparent; border: none; color: inherit; font-weight: 800; cursor: pointer; padding: 2px 6px; font-size: 0.9rem; }
 
+    .edit-banner { display: none; background: #fef9c3; border: 1.5px solid #facc15; color: #854d0e; border-radius: 8px; padding: 10px 14px; margin-bottom: 14px; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 8px; font-size: 0.86rem; font-weight: 700; }
+    .edit-banner.show { display: flex; }
+
     .panel { display: none; padding: 20px; }
     .panel.active { display: block; }
     .grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(160px, 1fr)); gap: 12px; margin-bottom: 14px; }
@@ -178,6 +181,7 @@
     <!-- PESTAÑAS SEGÚN ROL -->
     <div id="barraTabs" class="tabs" style="display:none;">
       <button id="tabBtnCarga" class="tab" onclick="showTab('carga', this)">1. Carga de Pedido (Equipo)</button>
+      <button id="tabBtnMisPedidos" class="tab" onclick="showTab('misPedidos', this)">📦 Mis Pedidos</button>
       <button id="tabBtnConsulta" class="tab" onclick="showTab('consulta', this)">📋 Consulta de Precios</button>
       <button id="tabBtnAdmin" class="tab" onclick="showTab('admin', this)">2. Administrador (Rentabilidad)</button>
       <button id="tabBtnArmador" class="tab" onclick="showTab('armador', this)">3. Armador (Aprobados)</button>
@@ -192,6 +196,11 @@
 
     <!-- 1. EQUIPO -->
     <div id="carga" class="panel">
+      <div id="bannerEdicionPedido" class="edit-banner">
+        <span id="txtBannerEdicion">⚠️ Estás editando un pedido devuelto para analizar. Agregá o quitá artículos y volvé a enviarlo.</span>
+        <button type="button" class="btn-secondary" style="padding:5px 10px; font-size:0.78rem;" onclick="cancelarEdicionPedido()">Cancelar edición</button>
+      </div>
+
       <div class="grid" style="align-items:start;">
         <div>
           <label>ENTIDAD (N° Cliente)</label>
@@ -268,7 +277,7 @@
           <strong>Total Estimado (<span id="lblModalidadTotal">Reparto</span>):</strong> $<span id="totVentaEquipo">0.00</span>
         </div>
         <div style="display:flex; gap:10px; flex-wrap:wrap;">
-          <button type="button" class="btn-success" onclick="guardarPedidoEnNube()">📤 Enviar pedido y copiar WhatsApp</button>
+          <button id="btnEnviarPedido" type="button" class="btn-success" onclick="guardarPedidoEnNube()">📤 Enviar pedido y copiar WhatsApp</button>
           <button type="button" class="btn-danger" onclick="limpiarPedido()">Limpiar</button>
         </div>
       </div>
@@ -285,13 +294,103 @@
       </div>
     </div>
 
+    <!-- MIS PEDIDOS (VENDEDOR) -->
+    <div id="misPedidos" class="panel">
+      <div class="filter-bar">
+        <div class="filter-grid">
+          <div>
+            <label>Desde fecha</label>
+            <input id="vendFechaDesde" type="date" onchange="renderMisPedidos()" />
+          </div>
+          <div>
+            <label>Hasta fecha</label>
+            <input id="vendFechaHasta" type="date" onchange="renderMisPedidos()" />
+          </div>
+          <div>
+            <label>Cliente (ENTIDAD o NOMBRE)</label>
+            <input id="vendFiltroCliente" type="text" placeholder="Ej: 199656 o Pérez" oninput="renderMisPedidos()" />
+          </div>
+          <div>
+            <label>Estado</label>
+            <select id="vendFiltroEstado" onchange="renderMisPedidos()">
+              <option value="TODOS">Todos</option>
+              <option value="REVISAR">⚠️ Para analizar / editar</option>
+              <option value="PENDIENTE">🕒 Pendientes</option>
+              <option value="APROBADO">✅ Aprobados</option>
+              <option value="RECHAZADO">❌ Rechazados</option>
+            </select>
+          </div>
+          <div style="display:flex; gap:8px; flex-wrap:wrap;">
+            <button type="button" class="btn-outline" onclick="cargarPedidosDesdeNube()" title="Actualizar estados desde Supabase">🔄 Actualizar</button>
+            <button type="button" class="btn-secondary" onclick="limpiarFiltrosMisPedidos()">Limpiar</button>
+          </div>
+        </div>
+      </div>
+
+      <div class="kpis-bar">
+        <div class="kpi-card"><span>Total pedidos</span><strong id="kpiVendTotal">0</strong></div>
+        <div class="kpi-card" style="border-color:#fde047; background:#fefce8;"><span>Para analizar (editar)</span><strong id="kpiVendRevisar">0</strong></div>
+        <div class="kpi-card"><span>Aprobados / Armados</span><strong id="kpiVendAprobados">0 / 0</strong></div>
+        <div class="kpi-card"><span>Con faltantes</span><strong id="kpiVendFaltantes">0</strong></div>
+      </div>
+
+      <div class="table-wrap">
+        <table>
+          <thead>
+            <tr>
+              <th>Fecha / Hora</th>
+              <th>Modalidad</th>
+              <th>ENTIDAD</th>
+              <th>NOMBRE</th>
+              <th>Ítems</th>
+              <th>Total Est.</th>
+              <th>Falt.</th>
+              <th>Estado Admin</th>
+              <th>Armado</th>
+              <th>Acción</th>
+            </tr>
+          </thead>
+          <tbody id="tablaMisPedidos"></tbody>
+        </table>
+      </div>
+
+      <div id="boxVendDetalle" class="box-panel">
+        <div style="display:flex; justify-content:space-between; flex-wrap:wrap; gap:8px; align-items:center;">
+          <h3 id="tituloVendDetalle" style="margin:0;"></h3>
+          <div style="display:flex; gap:8px; flex-wrap:wrap;">
+            <button id="btnVendEditarDesdeDetalle" type="button" class="btn-orange" style="display:none;" onclick="cargarPedidoParaEditar(vendIdActual)">✏️ Editar / Agregar mercadería</button>
+            <button type="button" class="btn-secondary" onclick="document.getElementById('boxVendDetalle').classList.remove('show')">Cerrar</button>
+          </div>
+        </div>
+        <p id="metaVendDetalle" class="hint"></p>
+        <div class="table-wrap">
+          <table>
+            <thead>
+              <tr>
+                <th>COD</th>
+                <th>NOMBRE</th>
+                <th>Tipo</th>
+                <th>UXB</th>
+                <th>Pedida</th>
+                <th>Faltante</th>
+                <th>Sale (Unid.)</th>
+                <th>Precio Unit.</th>
+                <th>Subtotal</th>
+              </tr>
+            </thead>
+            <tbody id="tablaVendDetalle"></tbody>
+          </table>
+        </div>
+      </div>
+    </div>
+
     <!-- CONSULTA DE PRECIOS POR ESCALA -->
     <div id="consulta" class="panel">
       <div class="filter-bar">
         <div class="filter-grid">
           <div style="grid-column: span 2;">
             <label>Buscar artículo (COD o Nombre)</label>
-            <input id="consultaFiltroTexto" type="text" placeholder="Ej: 2, 16378 o Gaseosa..." oninput="renderConsultaPrecios()" />
+            <input id="consultaFiltroTexto" type="text" placeholder="Ej: 16378 o Gaseosa..." oninput="renderConsultaPrecios()" />
           </div>
           <div>
             <label>Lista a consultar</label>
@@ -367,7 +466,7 @@
               <option value="TODOS">Todos</option>
               <option value="PENDIENTE">Pendientes</option>
               <option value="APROBADO">Aprobados</option>
-              <option value="REVISAR">Revisar margen</option>
+              <option value="REVISAR">Analizar / Revisar</option>
               <option value="RECHAZADO">Rechazados</option>
             </select>
           </div>
@@ -412,7 +511,7 @@
           <h3 id="tituloAdminDetalle" style="margin:0;"></h3>
           <div style="display:flex; gap:8px; flex-wrap:wrap;">
             <button type="button" class="btn-success" onclick="cambiarEstadoPedido('APROBADO')">✅ Aprobar para armar</button>
-            <button type="button" class="btn-orange" onclick="cambiarEstadoPedido('REVISAR')">⚠️ Revisar</button>
+            <button type="button" class="btn-orange" onclick="cambiarEstadoPedido('REVISAR')">⚠️ Analizar (devolver al vendedor)</button>
             <button type="button" class="btn-danger" onclick="cambiarEstadoPedido('RECHAZADO')">❌ Rechazar</button>
             <button id="btnImprimirAdmin" type="button" class="btn-outline" onclick="imprimirPedido(adminIdActual)">🖨️ Imprimir Pedido</button>
             <button type="button" class="btn-primary" onclick="copiarAvisoAdmin()">📋 Copiar WhatsApp</button>
@@ -533,7 +632,7 @@
         <div class="filter-grid">
           <div style="grid-column: span 2;">
             <label>Buscar artículo (COD o Nombre)</label>
-            <input id="adminArtPrecioFiltro" type="text" placeholder="Ej: 2, 16378 o Gaseosa..." oninput="renderAdminPreciosEditables()" />
+            <input id="adminArtPrecioFiltro" type="text" placeholder="Ej: 16378 o Gaseosa..." oninput="renderAdminPreciosEditables()" />
           </div>
           <div>
             <label>Mostrar</label>
@@ -595,19 +694,15 @@
     const DOMINIO_INTERNO = 'maxiofertas.local';
     const FACTOR_RECARGO_REPARTO = 1.05;
 
-    const db = window.supabase.createClient(SUPABASE_URL, SUPABASE_KEY, {
-      auth: {
-        persistSession: false,
-        autoRefreshToken: true,
-        detectSessionInUrl: false
-      }
-    });
+    const db = window.supabase.createClient(SUPABASE_URL, SUPABASE_KEY);
 
     let clientesMap = new Map();
     let articulosMap = new Map();
     let articulosLista = [];
     let pedidoItems = [];
     let pedidosCache = [];
+    let pedidoEditandoId = null;
+    let vendIdActual = null;
     let adminIdActual = null;
     let armadorIdActual = null;
     let rolActivo = null;
@@ -674,27 +769,6 @@
       const partes = f ? f.split('-') : [];
       const fechaCorta = partes.length === 3 ? `${partes[2]}/${partes[1]}` : '';
       return [fechaCorta, p.hora].filter(Boolean).join(' ');
-    }
-
-    function puntajeCoincidenciaArt(a, q, qSinCeros) {
-      const cod = String(a.cod || '').toLowerCase();
-      const codSinCeros = cod.replace(/^0+/, '');
-      if (cod === q || (qSinCeros && codSinCeros === qSinCeros)) return 0;
-      if (cod.startsWith(q) || (qSinCeros && codSinCeros.startsWith(qSinCeros))) return 1;
-      if (cod.includes(q)) return 2;
-      return 3;
-    }
-
-    function ordenarCoincidenciasArt(lista, qRaw) {
-      const q = String(qRaw || '').trim().toLowerCase();
-      if (!q) return lista;
-      const qSinCeros = q.replace(/^0+/, '');
-      return [...lista].sort((a, b) => {
-        const pa = puntajeCoincidenciaArt(a, q, qSinCeros);
-        const pb = puntajeCoincidenciaArt(b, q, qSinCeros);
-        if (pa !== pb) return pa - pb;
-        return String(a.cod || '').localeCompare(String(b.cod || ''), 'es', { numeric: true });
-      });
     }
 
     function mostrarBarraCarga(tipo, mensaje, autoOcultarMs = 0) {
@@ -842,12 +916,14 @@
 
       const badge = document.getElementById('badgeRol');
       const tabCarga = document.getElementById('tabBtnCarga');
+      const tabMisPedidos = document.getElementById('tabBtnMisPedidos');
       const tabConsulta = document.getElementById('tabBtnConsulta');
       const tabAdmin = document.getElementById('tabBtnAdmin');
       const tabArmador = document.getElementById('tabBtnArmador');
       const tabMaestros = document.getElementById('tabBtnMaestros');
 
       tabCarga.style.display = 'none';
+      tabMisPedidos.style.display = 'none';
       tabConsulta.style.display = 'none';
       tabAdmin.style.display = 'none';
       tabArmador.style.display = 'none';
@@ -856,6 +932,7 @@
       if (rolActivo === 'equipo') {
         badge.textContent = `${perfil.usuario} · Equipo`;
         tabCarga.style.display = 'inline-block';
+        tabMisPedidos.style.display = 'inline-block';
         tabConsulta.style.display = 'inline-block';
         showTab('carga', tabCarga);
       } else if (rolActivo === 'armador') {
@@ -943,6 +1020,8 @@
       ocultarBarraCarga();
       rolActivo = null;
       usuarioActivo = null;
+      pedidoEditandoId = null;
+      vendIdActual = null;
       adminIdActual = null;
       armadorIdActual = null;
       pedidosCache = [];
@@ -951,7 +1030,6 @@
       document.getElementById('btnCambiarClave').style.display = 'none';
       document.getElementById('btnCerrarSesion').style.display = 'none';
       document.getElementById('badgeRol').textContent = 'Sin sesión';
-      document.getElementById('loginUsuario').value = '';
       document.getElementById('loginPassword').value = '';
       document.getElementById('msgLogin').textContent = '';
       document.getElementById('gateLogin').style.display = 'block';
@@ -959,14 +1037,14 @@
 
     function showTab(id, btn) {
       if ((id === 'admin' || id === 'maestros') && rolActivo !== 'admin') return;
-      if ((id === 'carga' || id === 'consulta') && rolActivo !== 'equipo' && rolActivo !== 'admin') return;
+      if ((id === 'carga' || id === 'misPedidos' || id === 'consulta') && rolActivo !== 'equipo' && rolActivo !== 'admin') return;
       if (id === 'armador' && rolActivo !== 'armador' && rolActivo !== 'admin') return;
 
       document.querySelectorAll('.panel').forEach(p => p.classList.remove('active'));
       document.querySelectorAll('.tab').forEach(t => t.classList.remove('active'));
       document.getElementById(id).classList.add('active');
       if (btn) btn.classList.add('active');
-      if (id === 'admin' || id === 'armador') cargarPedidosDesdeNube();
+      if (id === 'admin' || id === 'armador' || id === 'misPedidos') cargarPedidosDesdeNube();
       if (id === 'maestros') renderAdminPreciosEditables();
       if (id === 'consulta') renderConsultaPrecios();
     }
@@ -977,13 +1055,13 @@
         badge.textContent = '⚠️ Falta configurar Supabase Key';
         return;
       }
-      try {
-        Object.keys(localStorage).forEach(k => { if (k.startsWith('sb-')) localStorage.removeItem(k); });
-        Object.keys(sessionStorage).forEach(k => { if (k.startsWith('sb-')) sessionStorage.removeItem(k); });
-      } catch (_) {}
-
       badge.textContent = '🟢 Conectado a Supabase';
       badge.classList.add('online');
+
+      const { data } = await db.auth.getSession();
+      if (data?.session?.user) {
+        await cargarPerfilYActivarVista(data.session.user);
+      }
     }
 
     async function cargarMaestrosNube() {
@@ -1014,9 +1092,7 @@
         }
       });
 
-      articulosLista = Array.from(mapaUnicoArt.values()).sort((a, b) =>
-        String(a.cod || '').localeCompare(String(b.cod || ''), 'es', { numeric: true })
-      );
+      articulosLista = Array.from(mapaUnicoArt.values());
       cargandoMaestros = false;
 
       filtrarSelectorArticulo();
@@ -1043,7 +1119,7 @@
       });
 
       const limite = 100;
-      const mostrados = ordenarCoincidenciasArt(filtrados, q).slice(0, limite);
+      const mostrados = filtrados.slice(0, limite);
 
       if (!mostrados.length) {
         tbody.innerHTML = '<tr><td colspan="7" style="text-align:center; color:#71717a;">No hay artículos que coincidan con el filtro.</td></tr>';
@@ -1138,7 +1214,7 @@
       }
 
       const limite = 120;
-      const mostrados = ordenarCoincidenciasArt(filtrados, q).slice(0, limite);
+      const mostrados = filtrados.slice(0, limite);
 
       if (!mostrados.length) {
         tbody.innerHTML = '<tr><td colspan="8" style="text-align:center; color:#71717a;">No hay artículos que coincidan con la búsqueda.</td></tr>';
@@ -1239,10 +1315,7 @@
       const exacto = buscarArticuloPorCod(qRaw);
       const codExacto = exacto ? exacto.cod : '';
       const coincidencias = q
-        ? ordenarCoincidenciasArt(
-            articulosLista.filter(a => a.cod.toLowerCase().includes(q) || String(a.nombre || '').toLowerCase().includes(q)),
-            q
-          ).slice(0, 100)
+        ? articulosLista.filter(a => a.cod.toLowerCase().includes(q) || String(a.nombre || '').toLowerCase().includes(q)).slice(0, 100)
         : articulosLista.slice(0, 100);
 
       sel.innerHTML = '<option value="">— Elegir artículo (' + coincidencias.length + ') —</option>' +
@@ -1440,6 +1513,60 @@
       document.getElementById('totVentaEquipo').textContent = tot.toFixed(2);
     }
 
+    function actualizarBannerEdicion() {
+      const banner = document.getElementById('bannerEdicionPedido');
+      const txt = document.getElementById('txtBannerEdicion');
+      const btnEnviar = document.getElementById('btnEnviarPedido');
+      if (pedidoEditandoId) {
+        banner.classList.add('show');
+        txt.textContent = `⚠️ Editando pedido ${pedidoEditandoId} (devuelto para analizar). Agregá/quitá mercadería y reenvialo para aprobación.`;
+        btnEnviar.textContent = '🔄 Guardar cambios y reenviar a Admin';
+      } else {
+        banner.classList.remove('show');
+        btnEnviar.textContent = '📤 Enviar pedido y copiar WhatsApp';
+      }
+    }
+
+    function cancelarEdicionPedido() {
+      pedidoEditandoId = null;
+      pedidoItems = [];
+      actualizarBannerEdicion();
+      limpiarPedido();
+    }
+
+    function cargarPedidoParaEditar(id) {
+      const p = pedidosCache.find(x => x.id === id);
+      if (!p) return;
+      if (p.estado_admin !== 'REVISAR') {
+        return alert('Solo se pueden editar los pedidos que el Administrador dejó en estado ANALIZAR / REVISAR.');
+      }
+
+      pedidoEditandoId = p.id;
+      document.getElementById('cliEntidad').value = p.entidad || '';
+      document.getElementById('cliNombre').value = p.nombre_cliente || '';
+      document.getElementById('cliDireccion').value = p.direccion_cliente || '';
+      document.getElementById('pedOperador').value = p.operador || usuarioActivo || '';
+      document.getElementById('pedModalidad').value = normModalidad(p.modalidad);
+      actualizarTextoModalidadPedido();
+
+      pedidoItems = (p.items || []).map(it => ({
+        cod: normCod(it.cod),
+        nombre: it.nombre,
+        tipo: it.tipo || 'u',
+        uxb: Math.max(1, num(it.uxb) || 1),
+        cant: num(it.cant),
+        faltante: num(it.faltante),
+        unidSale: calcUnid(it.cant, it.tipo || 'u', it.uxb),
+        costo_iva: num(it.costo_iva),
+        precio_unit: num(it.precio_unit)
+      }));
+
+      actualizarBannerEdicion();
+      renderPedidoEquipo();
+      buscarCliente();
+      showTab('carga', document.getElementById('tabBtnCarga'));
+    }
+
     async function guardarPedidoEnNube() {
       if (!pedidoItems.length) return alert('Agregá al menos un artículo.');
       const entidad = normCod(document.getElementById('cliEntidad').value) || '-';
@@ -1447,14 +1574,33 @@
       const dirCliente = String(document.getElementById('cliDireccion').value || '').trim() || '-';
       const operador = String(document.getElementById('pedOperador').value || usuarioActivo || '').trim() || '-';
       const modalidad = normModalidad(document.getElementById('pedModalidad')?.value);
-      const id = 'PED-' + Date.now();
       const hora = new Date().toTimeString().slice(0, 5);
 
-      const { error: e1 } = await db.from('pedidos').insert({
-        id, hora, entidad, nombre_cliente: nombreCliente, direccion_cliente: dirCliente,
-        operador, modalidad, estado_admin: 'PENDIENTE', armado: false
-      });
-      if (e1) return alert('Error guardando pedido: ' + e1.message);
+      const esEdicion = !!pedidoEditandoId;
+      const id = esEdicion ? pedidoEditandoId : ('PED-' + Date.now());
+
+      if (esEdicion) {
+        const { error: eUpd } = await db.from('pedidos').update({
+          hora,
+          entidad,
+          nombre_cliente: nombreCliente,
+          direccion_cliente: dirCliente,
+          operador,
+          modalidad,
+          estado_admin: 'PENDIENTE',
+          armado: false
+        }).eq('id', id);
+        if (eUpd) return alert('Error actualizando pedido: ' + eUpd.message);
+
+        const { error: eDel } = await db.from('pedido_items').delete().eq('pedido_id', id);
+        if (eDel) return alert('Error actualizando ítems del pedido: ' + eDel.message);
+      } else {
+        const { error: e1 } = await db.from('pedidos').insert({
+          id, hora, entidad, nombre_cliente: nombreCliente, direccion_cliente: dirCliente,
+          operador, modalidad, estado_admin: 'PENDIENTE', armado: false
+        });
+        if (e1) return alert('Error guardando pedido: ' + e1.message);
+      }
 
       const filasItems = pedidoItems.map(it => ({
         pedido_id: id, cod: it.cod, nombre: it.nombre, tipo: it.tipo, uxb: it.uxb,
@@ -1465,7 +1611,8 @@
       if (e2) return alert('Error guardando ítems: ' + e2.message);
 
       const totEst = pedidoItems.reduce((acc, it) => acc + (it.unidSale * it.precio_unit), 0);
-      const msg = `*MAXI OFERTAS — NUEVO PEDIDO (${etiquetaModalidad(modalidad).toUpperCase()}) — Entidad ${entidad}* (${nombreCliente})\nDir: ${dirCliente}\nCargó: ${operador}\nÍtems: ${pedidoItems.length} | Total Est.: $${totEst.toFixed(2)}`;
+      const etiquetaAccion = esEdicion ? 'PEDIDO CORREGIDO / ACTUALIZADO' : 'NUEVO PEDIDO';
+      const msg = `*MAXI OFERTAS — ${etiquetaAccion} (${etiquetaModalidad(modalidad).toUpperCase()}) — Entidad ${entidad}* (${nombreCliente})\nDir: ${dirCliente}\nCargó: ${operador}\nÍtems: ${pedidoItems.length} | Total Est.: $${totEst.toFixed(2)}`;
 
       const copiadoOk = await copiarTextoSeguro(msg);
       const boxWa = document.getElementById('boxWhatsappEquipo');
@@ -1475,13 +1622,17 @@
       boxWa.classList.add('show');
       if (copiadoOk) {
         estWa.className = 'ok-txt';
-        estWa.textContent = 'Pedido transmitido y texto copiado al portapapeles ✓';
+        estWa.textContent = esEdicion
+          ? 'Pedido actualizado, reenviado a Admin y copiado al portapapeles ✓'
+          : 'Pedido transmitido y texto copiado al portapapeles ✓';
       } else {
         estWa.className = 'err-txt';
         estWa.textContent = 'Pedido transmitido. Tocá "Copiar texto ahora" o mantené presionado el texto:';
       }
 
+      pedidoEditandoId = null;
       pedidoItems = [];
+      actualizarBannerEdicion();
       renderPedidoEquipo();
       await cargarPedidosDesdeNube();
     }
@@ -1522,8 +1673,116 @@
         mapItems.get(it.pedido_id).push(it);
       });
       pedidosCache = peds.map(p => ({ ...p, modalidad: normModalidad(p.modalidad), items: mapItems.get(p.id) || [] }));
+      renderMisPedidos();
       renderAdmin();
       renderArmador();
+    }
+
+    function limpiarFiltrosMisPedidos() {
+      document.getElementById('vendFechaDesde').value = '';
+      document.getElementById('vendFechaHasta').value = '';
+      document.getElementById('vendFiltroCliente').value = '';
+      document.getElementById('vendFiltroEstado').value = 'TODOS';
+      renderMisPedidos();
+    }
+
+    function obtenerPedidosVendedor() {
+      const u = String(usuarioActivo || '').trim().toLowerCase();
+      return pedidosCache.filter(p => {
+        if (rolActivo === 'admin') return true;
+        return String(p.operador || '').trim().toLowerCase() === u;
+      });
+    }
+
+    function renderMisPedidos() {
+      const tbody = document.getElementById('tablaMisPedidos');
+      if (!tbody) return;
+
+      const propios = obtenerPedidosVendedor();
+      const total = propios.length;
+      const revisar = propios.filter(p => p.estado_admin === 'REVISAR').length;
+      const aprobados = propios.filter(p => p.estado_admin === 'APROBADO').length;
+      const armados = propios.filter(p => p.estado_admin === 'APROBADO' && p.armado).length;
+      const conFalt = propios.filter(p => metricasPed(p).falt > 0).length;
+
+      document.getElementById('kpiVendTotal').textContent = total;
+      document.getElementById('kpiVendRevisar').textContent = revisar;
+      document.getElementById('kpiVendAprobados').textContent = `${aprobados} / ${armados}`;
+      document.getElementById('kpiVendFaltantes').textContent = conFalt;
+
+      const tabBtn = document.getElementById('tabBtnMisPedidos');
+      if (tabBtn) {
+        tabBtn.textContent = revisar > 0 ? `📦 Mis Pedidos (${revisar} ⚠️)` : '📦 Mis Pedidos';
+      }
+
+      const desde = document.getElementById('vendFechaDesde').value;
+      const hasta = document.getElementById('vendFechaHasta').value;
+      const cli = document.getElementById('vendFiltroCliente').value.trim();
+      const est = document.getElementById('vendFiltroEstado').value;
+
+      const filtrados = propios.filter(p => {
+        if (!cumpleFiltroComun(p, desde, hasta, cli, 'TODOS', 'TODOS')) return false;
+        if (est !== 'TODOS' && p.estado_admin !== est) return false;
+        return true;
+      });
+
+      tbody.innerHTML = filtrados.length ? filtrados.map(p => {
+        const m = metricasPed(p);
+        const faltBadge = m.falt > 0
+          ? `<span class="badge bad">${m.falt} falt.</span>`
+          : '<span style="color:#a1a1aa;">0</span>';
+        const armadoTxt = p.estado_admin !== 'APROBADO'
+          ? '<span style="color:#a1a1aa;">—</span>'
+          : (p.armado ? '<span class="badge ok">✅ ARMADO</span>' : '<span class="badge warn">⏳ Pend.</span>');
+        const btnAccion = p.estado_admin === 'REVISAR'
+          ? `<button type="button" class="btn-orange" style="padding:4px 9px; font-size:0.78rem;" onclick="cargarPedidoParaEditar('${p.id}')">✏️ Editar / Agregar</button> <button type="button" class="btn-secondary" style="padding:4px 8px; font-size:0.78rem;" onclick="abrirVendDetalle('${p.id}')">Ver</button>`
+          : `<button type="button" class="btn-primary" style="padding:4px 9px; font-size:0.78rem;" onclick="abrirVendDetalle('${p.id}')">👁️ Ver detalle</button>`;
+        return `<tr>
+          <td>${formatoFechaHora(p)}</td>
+          <td>${badgeModalidad(p.modalidad)}</td>
+          <td><strong>${escHtml(p.entidad)}</strong></td>
+          <td>${escHtml(p.nombre_cliente)}</td>
+          <td>${(p.items || []).length}</td>
+          <td><strong>$${m.venta.toFixed(2)}</strong></td>
+          <td>${faltBadge}</td>
+          <td>${badgeEst(p.estado_admin)}</td>
+          <td>${armadoTxt}</td>
+          <td>${btnAccion}</td>
+        </tr>`;
+      }).join('') : '<tr><td colspan="10" style="text-align:center; color:#71717a;">No hay pedidos para mostrar con esos filtros.</td></tr>';
+    }
+
+    function abrirVendDetalle(id) {
+      const p = pedidosCache.find(x => x.id === id);
+      if (!p) return;
+      vendIdActual = id;
+      const m = metricasPed(p);
+      document.getElementById('boxVendDetalle').classList.add('show');
+      document.getElementById('tituloVendDetalle').textContent = `Pedido ${p.id} — Entidad ${p.entidad} (${p.nombre_cliente})`;
+      document.getElementById('metaVendDetalle').textContent =
+        `Modalidad: ${etiquetaModalidad(p.modalidad)} | Estado: ${p.estado_admin} | Armado: ${p.armado ? 'ARMADO' : 'PENDIENTE'} | Faltantes: ${m.falt} | Total estimado: $${m.venta.toFixed(2)}`;
+
+      const btnEdit = document.getElementById('btnVendEditarDesdeDetalle');
+      if (btnEdit) btnEdit.style.display = p.estado_admin === 'REVISAR' ? 'inline-block' : 'none';
+
+      document.getElementById('tablaVendDetalle').innerHTML = (p.items || []).map(it => {
+        const sale = Math.max(0, calcUnid(it.cant, it.tipo, it.uxb) - calcUnid(it.faltante, it.tipo, it.uxb));
+        const subV = sale * num(it.precio_unit);
+        const faltHtml = num(it.faltante) > 0
+          ? `<span class="badge bad">${it.faltante}</span>`
+          : '0';
+        return `<tr>
+          <td><strong>${escHtml(it.cod)}</strong></td>
+          <td>${escHtml(it.nombre)}</td>
+          <td>${escHtml(it.tipo)}</td>
+          <td>${it.uxb}</td>
+          <td>${it.cant}</td>
+          <td>${faltHtml}</td>
+          <td><strong>${sale}</strong></td>
+          <td>$${num(it.precio_unit).toFixed(2)}</td>
+          <td>$${subV.toFixed(2)}</td>
+        </tr>`;
+      }).join('');
     }
 
     function metricasPed(p) {
@@ -1541,7 +1800,7 @@
 
     function badgeEst(est) {
       if (est === 'APROBADO') return '<span class="badge ok">✅ APROBADO</span>';
-      if (est === 'REVISAR') return '<span class="badge warn">⚠️ REVISAR</span>';
+      if (est === 'REVISAR') return '<span class="badge warn">⚠️ ANALIZAR</span>';
       if (est === 'RECHAZADO') return '<span class="badge bad">❌ RECHAZADO</span>';
       return '<span class="badge pend">🕒 PENDIENTE</span>';
     }
