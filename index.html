@@ -2469,6 +2469,35 @@
       }
     }
 
+    function limpiarDireccionParaGeo(dirRaw, locRaw) {
+      let dir = String(dirRaw || '').trim();
+      const loc = String(locRaw || '').trim();
+
+      if (loc && dir.toUpperCase().endsWith(loc.toUpperCase())) {
+        dir = dir.slice(0, -loc.length).trim();
+      }
+
+      dir = dir
+        .replace(/\b(S\/N|SN|ESQ\.?|ENTRE|E\/|B°|BARRIO|MZ|MANZANA|CASA|PISO|DTO|DPTO|LOC\.?)\b.*/gi, '')
+        .replace(/^AV\.?\s+/i, 'Avenida ')
+        .replace(/^GRAL\.?\s+/i, 'General ')
+        .replace(/^C\.\s+/i, 'Calle ')
+        .replace(/[,\-\s]+$/g, '')
+        .trim();
+
+      return { dir, loc };
+    }
+
+    async function consultarNominatim(texto) {
+      const q = encodeURIComponent(texto);
+      const resp = await fetch(`https://nominatim.openstreetmap.org/search?format=json&limit=1&countrycodes=ar&q=${q}`);
+      const data = await resp.json();
+      if (data && data.length > 0) {
+        return { lat: Number(data[0].lat), lng: Number(data[0].lon) };
+      }
+      return null;
+    }
+
     async function geocodificarPedidosDeHoy() {
       const btn = document.getElementById('btnGeocodificar');
       const msg = document.getElementById('msgGeocodificar');
@@ -2480,8 +2509,12 @@
         if (!ent || ent === '-') return;
         const cli = clientesMap.get(ent);
         if (cli && num(cli.lat) !== 0 && num(cli.lng) !== 0) return;
-        const dir = cli ? [cli.direccion, cli.localidad].filter(Boolean).join(', ') : String(p.direccion_cliente || '').replace(' - ', ', ');
-        if (dir && dir !== '-') pendientesMap.set(ent, dir);
+
+        const dirRaw = cli ? (cli.direccion || '') : String(p.direccion_cliente || '').split(' - ')[0];
+        const locRaw = cli ? (cli.localidad || '') : (String(p.direccion_cliente || '').includes(' - ') ? String(p.direccion_cliente || '').split(' - ').pop() : '');
+        if (dirRaw || locRaw) {
+          pendientesMap.set(ent, { dirRaw, locRaw });
+        }
       });
 
       const lista = Array.from(pendientesMap.entries());
@@ -2494,27 +2527,46 @@
 
       btn.disabled = true;
       let okCount = 0;
+      let aproxCount = 0;
+      const fallidos = [];
+
       for (let i = 0; i < lista.length; i++) {
-        const [entidad, dirTexto] = lista[i];
+        const [entidad, { dirRaw, locRaw }] = lista[i];
+        const { dir, loc } = limpiarDireccionParaGeo(dirRaw, locRaw);
         msg.className = 'hint';
         msg.textContent = `⏳ Buscando coordenadas ${i + 1} / ${lista.length}: Entidad ${entidad}...`;
 
         try {
-          const q = encodeURIComponent(`${dirTexto}, Buenos Aires, Argentina`);
-          const resp = await fetch(`https://nominatim.openstreetmap.org/search?format=json&limit=1&q=${q}`);
-          const data = await resp.json();
-          if (data && data.length > 0) {
-            const lat = Number(data[0].lat);
-            const lng = Number(data[0].lon);
-            await db.from('clientes').update({ lat, lng }).eq('entidad', entidad);
+          let coord = null;
+          let esAprox = false;
+
+          if (dir && loc) {
+            coord = await consultarNominatim(`${dir}, ${loc}, Buenos Aires, Argentina`);
+          }
+          if (!coord && dir) {
+            await new Promise(r => setTimeout(r, 1100));
+            coord = await consultarNominatim(`${dir}, ${loc ? loc + ', ' : ''}Argentina`);
+          }
+          if (!coord && loc) {
+            await new Promise(r => setTimeout(r, 1100));
+            coord = await consultarNominatim(`${loc}, Buenos Aires, Argentina`);
+            if (coord) esAprox = true;
+          }
+
+          if (coord) {
+            await db.from('clientes').update({ lat: coord.lat, lng: coord.lng }).eq('entidad', entidad);
             const cli = clientesMap.get(entidad) || { entidad };
-            cli.lat = lat;
-            cli.lng = lng;
+            cli.lat = coord.lat;
+            cli.lng = coord.lng;
             clientesMap.set(entidad, cli);
             okCount++;
+            if (esAprox) aproxCount++;
+          } else {
+            fallidos.push(`Ent. ${entidad} ("${dirRaw} - ${locRaw}")`);
           }
         } catch (err) {
           console.warn('Error geocodificando', entidad, err);
+          fallidos.push(`Ent. ${entidad} (error de red)`);
         }
 
         if (i < lista.length - 1) {
@@ -2523,8 +2575,13 @@
       }
 
       btn.disabled = false;
-      msg.className = 'hint ok-txt';
-      msg.textContent = `✅ Geocodificación lista: ${okCount} de ${lista.length} direcciones ubicadas y guardadas en Supabase.`;
+      msg.className = fallidos.length ? 'hint err-txt' : 'hint ok-txt';
+      let resumen = `✅ Geocodificación lista: ${okCount} de ${lista.length} ubicadas y guardadas en Supabase`;
+      if (aproxCount > 0) resumen += ` (${aproxCount} aproximada/s por localidad)`;
+      resumen += '.';
+      if (fallidos.length) resumen += ` No encontradas: ${fallidos.join(' | ')}`;
+      msg.textContent = resumen;
+
       inicializarMapaRuteo();
       renderRuteo();
     }
