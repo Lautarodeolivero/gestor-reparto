@@ -6,6 +6,8 @@
   <title>Maxi Ofertas — Gestor de Reparto en la Nube</title>
   <script src="https://cdn.sheetjs.com/xlsx-0.20.3/package/dist/xlsx.full.min.js"></script>
   <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+  <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" />
+  <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
   <style>
     :root {
       --mo-rojo: #c8281e;
@@ -52,11 +54,13 @@
     .grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(160px, 1fr)); gap: 12px; margin-bottom: 14px; }
     label { display: block; font-size: 0.78rem; font-weight: 700; margin-bottom: 4px; color: #3f3f46; }
     input, select, textarea { width: 100%; max-width: 100%; padding: 8px 10px; border: 1px solid #d4d4d8; border-radius: 7px; font-size: 0.88rem; }
+    input[type="checkbox"] { width: auto; }
     input:focus, select:focus, textarea:focus { outline: none; border-color: var(--mo-naranja); box-shadow: 0 0 0 2px rgba(242, 122, 26, 0.18); }
     input[readonly] { background: #f4f4f5; color: #3f3f46; }
 
     button { padding: 9px 14px; border: none; border-radius: 7px; cursor: pointer; font-weight: 700; font-size: 0.85rem; transition: opacity 0.15s ease; max-width: 100%; }
     button:hover { opacity: 0.92; }
+    button:disabled { opacity: 0.55; cursor: not-allowed; }
     .btn-primary { background: var(--mo-rojo); color: #fff; }
     .btn-orange { background: var(--mo-naranja); color: #fff; }
     .btn-success { background: #16a34a; color: #fff; }
@@ -91,6 +95,17 @@
     .new-client-box { display: none; background: #fff7ed; border: 1px solid #fdba74; border-radius: 8px; padding: 14px; margin-bottom: 16px; }
     .new-client-box.show { display: block; }
 
+    /* RUTEO */
+    #mapaRuteo { height: 390px; width: 100%; border-radius: 10px; border: 1.5px solid var(--mo-borde); z-index: 1; margin-bottom: 14px; }
+    .ruteo-split { display: grid; grid-template-columns: 1.2fr 1fr; gap: 14px; align-items: start; }
+    .viaje-card { background: #fff; border: 1px solid var(--mo-borde); border-left: 5px solid var(--mo-rojo); border-radius: 8px; padding: 12px; margin-bottom: 10px; }
+    .viaje-head { display: flex; justify-content: space-between; align-items: center; gap: 8px; flex-wrap: wrap; margin-bottom: 6px; }
+    .viaje-parada { display: flex; justify-content: space-between; align-items: center; gap: 8px; padding: 5px 0; border-top: 1px dashed #e4e4e7; font-size: 0.82rem; }
+    .color-dot { display: inline-block; width: 11px; height: 11px; border-radius: 50%; margin-right: 5px; vertical-align: middle; }
+    .loc-chips { display: flex; flex-wrap: wrap; gap: 6px; margin-bottom: 10px; }
+    .loc-chip { background: #fff7ed; border: 1px solid #fdba74; color: #9a3412; font-size: 0.78rem; font-weight: 700; padding: 4px 10px; border-radius: 999px; cursor: pointer; }
+    .loc-chip:hover { background: #ffedd5; }
+
     .login-gate { padding: 28px 18px; }
     .login-card { max-width: 380px; margin: 0 auto; background: #fffaf5; border: 1.5px solid #fed7aa; border-radius: 12px; padding: 22px; }
     .login-card h2 { margin: 0 0 6px; color: var(--mo-rojo); }
@@ -105,6 +120,9 @@
     .modal-card { width: 100%; max-width: 380px; background: var(--mo-blanco); border-radius: 12px; padding: 20px; border-top: 4px solid var(--mo-rojo); box-shadow: 0 12px 28px rgba(0, 0, 0, 0.22); }
     .modal-card h3 { margin: 0 0 6px; color: var(--mo-rojo); }
 
+    @media (max-width: 900px) {
+      .ruteo-split { grid-template-columns: 1fr; }
+    }
     @media (max-width: 640px) {
       .grid > div[style*="span 2"], .filter-grid > div[style*="span 2"] { grid-column: span 1 !important; }
       body { padding: 8px; }
@@ -185,6 +203,7 @@
       <button id="tabBtnConsulta" class="tab" onclick="showTab('consulta', this)">📋 Consulta de Precios</button>
       <button id="tabBtnAdmin" class="tab" onclick="showTab('admin', this)">2. Administrador (Rentabilidad)</button>
       <button id="tabBtnArmador" class="tab" onclick="showTab('armador', this)">3. Armador (Aprobados)</button>
+      <button id="tabBtnRuteo" class="tab" onclick="showTab('ruteo', this)">🗺️ Ruteo</button>
       <button id="tabBtnMaestros" class="tab" onclick="showTab('maestros', this)">4. Clientes y Precios (.xlsx)</button>
     </div>
 
@@ -610,6 +629,97 @@
       </div>
     </div>
 
+    <!-- 3B. RUTEO Y ZONIFICACIÓN -->
+    <div id="ruteo" class="panel">
+      <div class="filter-bar">
+        <div class="filter-grid">
+          <div>
+            <label>Fecha de Reparto</label>
+            <input id="rutFecha" type="date" onchange="renderRuteo()" />
+          </div>
+          <div>
+            <label>Filtrar por Localidad</label>
+            <select id="rutFiltroLocalidad" onchange="renderRuteo()">
+              <option value="TODAS">Todas las localidades</option>
+            </select>
+          </div>
+          <div>
+            <label>Mostrar pedidos</label>
+            <select id="rutFiltroAsignacion" onchange="renderRuteo()">
+              <option value="SIN_ASIGNAR">Solo sin asignar a viaje</option>
+              <option value="TODOS">Todos (aprobados / armados)</option>
+            </select>
+          </div>
+          <div style="display:flex; gap:8px; flex-wrap:wrap; grid-column: span 2;">
+            <button id="btnGeocodificar" type="button" class="btn-orange" onclick="geocodificarPedidosDeHoy()">📍 Ubicar en mapa pedidos de hoy</button>
+            <button type="button" class="btn-outline" onclick="recargarRuteo()">🔄 Actualizar</button>
+          </div>
+        </div>
+        <div id="msgGeocodificar" class="hint" style="margin-top:8px;">Solo se buscan coordenadas de clientes con pedidos activos y se guardan en Supabase para no repetir.</div>
+      </div>
+
+      <div id="mapaRuteo"></div>
+
+      <div class="ruteo-split">
+        <!-- IZQUIERDA: PEDIDOS PARA RUTEAR -->
+        <div>
+          <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:8px; margin-bottom:8px;">
+            <h3 style="margin:0;">Pedidos listos para rutear</h3>
+            <span id="rutCountSinAsignar" class="badge pend">0 pedidos</span>
+          </div>
+          <div id="rutLocChips" class="loc-chips"></div>
+
+          <div style="display:flex; gap:8px; flex-wrap:wrap; align-items:center; margin-bottom:10px; background:#fafafa; padding:8px 10px; border-radius:8px; border:1px solid var(--mo-borde);">
+            <select id="rutViajeDestino" style="flex:1 1 180px;">
+              <option value="">— Elegir viaje / camión destino —</option>
+            </select>
+            <button type="button" class="btn-success" onclick="asignarSeleccionadosAViaje()">🚚 Asignar seleccionados</button>
+            <button type="button" class="btn-secondary" style="padding:7px 10px; font-size:0.78rem;" onclick="toggleTodosCheckRuteo(true)">Todos</button>
+          </div>
+
+          <div class="table-wrap">
+            <table style="min-width:560px;">
+              <thead>
+                <tr>
+                  <th style="width:32px;"><input id="chkRutAll" type="checkbox" onchange="toggleTodosCheckRuteo(this.checked)" /></th>
+                  <th>Cliente</th>
+                  <th>Dirección / Localidad</th>
+                  <th>Unid.</th>
+                  <th>Total</th>
+                  <th>Viaje</th>
+                </tr>
+              </thead>
+              <tbody id="tablaRuteoPedidos"></tbody>
+            </table>
+          </div>
+        </div>
+
+        <!-- DERECHA: VIAJES / CAMIONES -->
+        <div>
+          <div style="background:#fffaf5; border:1px solid #fed7aa; border-radius:10px; padding:12px; margin-bottom:14px;">
+            <h3 style="margin:0 0 8px; color:var(--mo-rojo);">+ Crear nuevo viaje / camioneta</h3>
+            <div class="grid" style="margin-bottom:8px; gap:8px;">
+              <div>
+                <label>Vehículo *</label>
+                <input id="viajeVehiculo" type="text" placeholder="Ej: Camioneta 1 / Kangoo" />
+              </div>
+              <div>
+                <label>Chofer</label>
+                <input id="viajeChofer" type="text" placeholder="Ej: Juan" />
+              </div>
+              <div>
+                <label>Zona</label>
+                <input id="viajeZona" type="text" placeholder="Ej: Quilmes / Varela" />
+              </div>
+            </div>
+            <button type="button" class="btn-primary" style="width:100%;" onclick="crearViaje()">➕ Crear viaje</button>
+          </div>
+
+          <div id="listaViajesRuteo"></div>
+        </div>
+      </div>
+    </div>
+
     <!-- 4. MAESTROS -->
     <div id="maestros" class="panel">
       <h3>Actualizar Maestro de Clientes (.xlsx / .csv)</h3>
@@ -693,6 +803,7 @@
     const SUPABASE_KEY = 'sb_publishable_2DdvvBae-l9DKo2_tXdf3A_ot3cxUzW';
     const DOMINIO_INTERNO = 'maxiofertas.local';
     const FACTOR_RECARGO_REPARTO = 1.05;
+    const COLORES_VIAJE = ['#c8281e', '#2563eb', '#16a34a', '#d97706', '#7c3aed', '#db2777', '#0891b2', '#4f46e5'];
 
     const db = window.supabase.createClient(SUPABASE_URL, SUPABASE_KEY);
 
@@ -701,6 +812,7 @@
     let articulosLista = [];
     let pedidoItems = [];
     let pedidosCache = [];
+    let viajesCache = [];
     let pedidoEditandoId = null;
     let vendIdActual = null;
     let adminIdActual = null;
@@ -709,6 +821,9 @@
     let usuarioActivo = null;
     let cargandoMaestros = false;
     let timerOcultarBarra = null;
+
+    let mapaRuteo = null;
+    let capaMarkersRuteo = null;
 
     function normCod(v) {
       return String(v ?? '').trim();
@@ -764,11 +879,28 @@
       return `${y}-${m}-${day}`;
     }
 
+    function hoyLocalIso() {
+      const d = new Date();
+      return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+    }
+
     function formatoFechaHora(p) {
       const f = fechaLocalIso(p.creado_en);
       const partes = f ? f.split('-') : [];
       const fechaCorta = partes.length === 3 ? `${partes[2]}/${partes[1]}` : '';
       return [fechaCorta, p.hora].filter(Boolean).join(' ');
+    }
+
+    function obtenerLocalidadPedido(p) {
+      const cli = clientesMap.get(normCod(p.entidad));
+      if (cli && cli.localidad && String(cli.localidad).trim()) {
+        return String(cli.localidad).trim().toUpperCase();
+      }
+      const dir = String(p.direccion_cliente || '');
+      if (dir.includes(' - ')) {
+        return dir.split(' - ').pop().trim().toUpperCase() || 'SIN LOCALIDAD';
+      }
+      return 'SIN LOCALIDAD';
     }
 
     function mostrarBarraCarga(tipo, mensaje, autoOcultarMs = 0) {
@@ -884,14 +1016,12 @@
         .maybeSingle();
 
       if (error) {
-        console.error('Error consultando perfiles:', error);
         msgEl.className = 'hint err-txt';
         msgEl.textContent = `Error al leer el perfil: ${error.message}`;
         return false;
       }
 
       if (!perfil) {
-        console.warn('No se encontró fila en perfiles para UID:', user.id);
         msgEl.className = 'hint err-txt';
         msgEl.textContent = `Tu cuenta (${user.id}) no tiene un perfil asignado en Supabase.`;
         return false;
@@ -908,6 +1038,9 @@
       if (rolActivo === 'equipo' && !document.getElementById('pedOperador').value) {
         document.getElementById('pedOperador').value = perfil.usuario;
       }
+      if (!document.getElementById('rutFecha').value) {
+        document.getElementById('rutFecha').value = hoyLocalIso();
+      }
 
       document.getElementById('gateLogin').style.display = 'none';
       document.getElementById('barraTabs').style.display = 'flex';
@@ -920,14 +1053,10 @@
       const tabConsulta = document.getElementById('tabBtnConsulta');
       const tabAdmin = document.getElementById('tabBtnAdmin');
       const tabArmador = document.getElementById('tabBtnArmador');
+      const tabRuteo = document.getElementById('tabBtnRuteo');
       const tabMaestros = document.getElementById('tabBtnMaestros');
 
-      tabCarga.style.display = 'none';
-      tabMisPedidos.style.display = 'none';
-      tabConsulta.style.display = 'none';
-      tabAdmin.style.display = 'none';
-      tabArmador.style.display = 'none';
-      tabMaestros.style.display = 'none';
+      [tabCarga, tabMisPedidos, tabConsulta, tabAdmin, tabArmador, tabRuteo, tabMaestros].forEach(t => t.style.display = 'none');
 
       if (rolActivo === 'equipo') {
         badge.textContent = `${perfil.usuario} · Equipo`;
@@ -938,20 +1067,22 @@
       } else if (rolActivo === 'armador') {
         badge.textContent = `${perfil.usuario} · Armador`;
         tabArmador.style.display = 'inline-block';
+        tabRuteo.style.display = 'inline-block';
         showTab('armador', tabArmador);
       } else if (rolActivo === 'admin') {
         badge.textContent = `${perfil.usuario} · Admin`;
         tabAdmin.style.display = 'inline-block';
         tabConsulta.style.display = 'inline-block';
+        tabRuteo.style.display = 'inline-block';
         tabMaestros.style.display = 'inline-block';
         showTab('admin', tabAdmin);
       }
 
-      mostrarBarraCarga('loading', '⏳ Cargando artículos, clientes y pedidos desde Supabase...');
+      mostrarBarraCarga('loading', '⏳ Cargando artículos, clientes, pedidos y viajes desde Supabase...');
       cargandoMaestros = true;
       filtrarSelectorArticulo();
       try {
-        await Promise.all([cargarMaestrosNube(), cargarPedidosDesdeNube()]);
+        await Promise.all([cargarMaestrosNube(), cargarPedidosDesdeNube(), cargarViajesDesdeNube()]);
         mostrarBarraCarga(
           'done',
           `✅ Listo: ${articulosLista.length.toLocaleString('es-AR')} artículos y ${clientesMap.size.toLocaleString('es-AR')} clientes cargados.`,
@@ -1025,6 +1156,7 @@
       adminIdActual = null;
       armadorIdActual = null;
       pedidosCache = [];
+      viajesCache = [];
       document.querySelectorAll('.panel').forEach(p => p.classList.remove('active'));
       document.getElementById('barraTabs').style.display = 'none';
       document.getElementById('btnCambiarClave').style.display = 'none';
@@ -1038,13 +1170,21 @@
     function showTab(id, btn) {
       if ((id === 'admin' || id === 'maestros') && rolActivo !== 'admin') return;
       if ((id === 'carga' || id === 'misPedidos' || id === 'consulta') && rolActivo !== 'equipo' && rolActivo !== 'admin') return;
-      if (id === 'armador' && rolActivo !== 'armador' && rolActivo !== 'admin') return;
+      if ((id === 'armador' || id === 'ruteo') && rolActivo !== 'armador' && rolActivo !== 'admin') return;
 
       document.querySelectorAll('.panel').forEach(p => p.classList.remove('active'));
       document.querySelectorAll('.tab').forEach(t => t.classList.remove('active'));
       document.getElementById(id).classList.add('active');
       if (btn) btn.classList.add('active');
       if (id === 'admin' || id === 'armador' || id === 'misPedidos') cargarPedidosDesdeNube();
+      if (id === 'ruteo') {
+        recargarRuteo();
+        setTimeout(() => {
+          inicializarMapaRuteo();
+          if (mapaRuteo) mapaRuteo.invalidateSize();
+          actualizarMarkersMapa();
+        }, 120);
+      }
       if (id === 'maestros') renderAdminPreciosEditables();
       if (id === 'consulta') renderConsultaPrecios();
     }
@@ -1099,6 +1239,7 @@
       buscarCliente();
       renderAdminPreciosEditables();
       renderConsultaPrecios();
+      renderRuteo();
     }
 
     function renderAdminPreciosEditables() {
@@ -1676,6 +1817,21 @@
       renderMisPedidos();
       renderAdmin();
       renderArmador();
+      renderRuteo();
+    }
+
+    async function cargarViajesDesdeNube() {
+      const { data, error } = await db.from('viajes').select('*').order('creado_en', { ascending: false });
+      if (error) {
+        console.error('Error cargando viajes:', error);
+        return;
+      }
+      viajesCache = data || [];
+      renderRuteo();
+    }
+
+    async function recargarRuteo() {
+      await Promise.all([cargarPedidosDesdeNube(), cargarViajesDesdeNube()]);
     }
 
     function limpiarFiltrosMisPedidos() {
@@ -1786,16 +1942,17 @@
     }
 
     function metricasPed(p) {
-      let venta = 0, costo = 0, falt = 0;
+      let venta = 0, costo = 0, falt = 0, unidTotal = 0;
       (p.items || []).forEach(it => {
         const sale = Math.max(0, calcUnid(it.cant, it.tipo, it.uxb) - calcUnid(it.faltante, it.tipo, it.uxb));
         if (num(it.faltante) > 0) falt++;
+        unidTotal += sale;
         venta += sale * num(it.precio_unit);
         costo += sale * num(it.costo_iva);
       });
       const gan = venta - costo;
       const marg = venta > 0 ? (gan / venta) * 100 : 0;
-      return { venta, costo, gan, marg, falt };
+      return { venta, costo, gan, marg, falt, unidTotal };
     }
 
     function badgeEst(est) {
@@ -2088,6 +2245,386 @@
         (falt.length ? `\n*Faltantes:*\n${falt.join('\n')}` : '\nSin faltantes.');
       const ok = await copiarTextoSeguro(msg);
       alert(ok ? 'Copiado para WhatsApp.' : 'No se pudo copiar automáticamente; probá de nuevo.');
+    }
+
+    // ==================== RUTEO Y ZONIFICACIÓN ====================
+    function colorViaje(viajeId) {
+      if (!viajeId) return '#52525b';
+      const idx = viajesCache.findIndex(v => v.id === viajeId);
+      if (idx < 0) return '#52525b';
+      return COLORES_VIAJE[idx % COLORES_VIAJE.length];
+    }
+
+    function inicializarMapaRuteo() {
+      if (typeof L === 'undefined') return;
+      const el = document.getElementById('mapaRuteo');
+      if (!el) return;
+      if (!mapaRuteo) {
+        mapaRuteo = L.map('mapaRuteo').setView([-34.75, -58.31], 11);
+        L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', {
+          attribution: '&copy; OpenStreetMap'
+        }).addTo(mapaRuteo);
+        capaMarkersRuteo = L.layerGroup().addTo(mapaRuteo);
+      }
+    }
+
+    function obtenerPedidosAprobadosParaRuteo() {
+      return pedidosCache.filter(p => p.estado_admin === 'APROBADO');
+    }
+
+    function renderRuteo() {
+      const tbody = document.getElementById('tablaRuteoPedidos');
+      const selLoc = document.getElementById('rutFiltroLocalidad');
+      const selDest = document.getElementById('rutViajeDestino');
+      const chipsEl = document.getElementById('rutLocChips');
+      const listaViajesEl = document.getElementById('listaViajesRuteo');
+      if (!tbody || !selLoc || !selDest) return;
+
+      const fechaSel = document.getElementById('rutFecha').value || hoyLocalIso();
+      const viajesDelDia = viajesCache.filter(v => !v.fecha || v.fecha === fechaSel);
+      const aprobados = obtenerPedidosAprobadosParaRuteo();
+
+      // Localidades disponibles
+      const conteoLoc = new Map();
+      aprobados.forEach(p => {
+        if (p.viaje_id) return;
+        const loc = obtenerLocalidadPedido(p);
+        conteoLoc.set(loc, (conteoLoc.get(loc) || 0) + 1);
+      });
+      const todasLocs = Array.from(new Set(aprobados.map(obtenerLocalidadPedido))).sort();
+      const locActual = selLoc.value || 'TODAS';
+      selLoc.innerHTML = '<option value="TODAS">Todas las localidades</option>' +
+        todasLocs.map(l => `<option value="${escHtml(l)}" ${l === locActual ? 'selected' : ''}>${escHtml(l)}</option>`).join('');
+
+      chipsEl.innerHTML = Array.from(conteoLoc.entries())
+        .sort((a, b) => b[1] - a[1])
+        .map(([loc, cnt]) => `<span class="loc-chip" onclick="filtrarRuteoPorLoc('${escHtml(loc)}')">${escHtml(loc)} (${cnt})</span>`)
+        .join('') || '<span class="hint">Todos los pedidos aprobados ya están asignados a un viaje.</span>';
+
+      // Combo viaje destino
+      const destActual = selDest.value;
+      selDest.innerHTML = '<option value="">— Elegir viaje / camión destino —</option>' +
+        viajesDelDia.map(v => `<option value="${escHtml(v.id)}" ${v.id === destActual ? 'selected' : ''}>🚚 ${escHtml(v.vehiculo)}${v.chofer ? ' · ' + escHtml(v.chofer) : ''}${v.zona ? ' (' + escHtml(v.zona) + ')' : ''}</option>`).join('');
+
+      const filtroAsig = document.getElementById('rutFiltroAsignacion').value;
+      const filtrados = aprobados.filter(p => {
+        if (filtroAsig === 'SIN_ASIGNAR' && p.viaje_id) return false;
+        if (locActual !== 'TODAS' && obtenerLocalidadPedido(p) !== locActual) return false;
+        return true;
+      });
+
+      const sinAsigCount = aprobados.filter(p => !p.viaje_id).length;
+      document.getElementById('rutCountSinAsignar').textContent = `${sinAsigCount} sin asignar`;
+
+      tbody.innerHTML = filtrados.length ? filtrados.map(p => {
+        const m = metricasPed(p);
+        const cli = clientesMap.get(normCod(p.entidad));
+        const tieneGeo = cli && num(cli.lat) !== 0 && num(cli.lng) !== 0;
+        const vObj = p.viaje_id ? viajesCache.find(v => v.id === p.viaje_id) : null;
+        const col = colorViaje(p.viaje_id);
+        const badgeViaje = vObj
+          ? `<span class="badge" style="background:${col}20; color:${col}; border:1px solid ${col};">${escHtml(vObj.vehiculo)}</span>`
+          : '<span class="hint">Sin viaje</span>';
+        return `<tr>
+          <td><input type="checkbox" class="chk-rut-ped" value="${escHtml(p.id)}" /></td>
+          <td><strong>${escHtml(p.entidad)}</strong><br/><span class="hint">${escHtml(p.nombre_cliente)}</span></td>
+          <td>${tieneGeo ? '📍 ' : ''}${escHtml(p.direccion_cliente)}</td>
+          <td>${m.unidTotal}</td>
+          <td>$${m.venta.toFixed(0)}</td>
+          <td>${badgeViaje}</td>
+        </tr>`;
+      }).join('') : '<tr><td colspan="6" style="text-align:center; color:#71717a;">No hay pedidos para mostrar.</td></tr>';
+
+      // Tarjetas de viajes del día
+      listaViajesEl.innerHTML = viajesDelDia.length ? viajesDelDia.map(v => {
+        const col = colorViaje(v.id);
+        const paradas = aprobados.filter(p => p.viaje_id === v.id);
+        const totVenta = paradas.reduce((acc, p) => acc + metricasPed(p).venta, 0);
+        const totUnid = paradas.reduce((acc, p) => acc + metricasPed(p).unidTotal, 0);
+
+        const paradasHtml = paradas.length ? paradas.map(p => `
+          <div class="viaje-parada">
+            <div>
+              <strong>${escHtml(p.entidad)}</strong> ${escHtml(p.nombre_cliente)}
+              <span class="hint" style="display:block; margin:0;">${escHtml(p.direccion_cliente)}</span>
+            </div>
+            <button type="button" class="btn-danger" style="padding:2px 7px; font-size:0.75rem;" onclick="quitarPedidoDeViaje('${escHtml(p.id)}')" title="Quitar del viaje">✕</button>
+          </div>
+        `).join('') : '<div class="hint">Sin paradas asignadas todavía. Seleccioná pedidos a la izquierda.</div>';
+
+        return `<div class="viaje-card" style="border-left-color:${col};">
+          <div class="viaje-head">
+            <div>
+              <span class="color-dot" style="background:${col};"></span>
+              <strong>${escHtml(v.vehiculo)}</strong>
+              ${v.chofer ? `<span class="hint">· Chofer: ${escHtml(v.chofer)}</span>` : ''}
+              ${v.zona ? `<span class="badge pend" style="margin-left:4px;">${escHtml(v.zona)}</span>` : ''}
+            </div>
+            <button type="button" class="btn-danger" style="padding:3px 8px; font-size:0.74rem;" onclick="borrarViaje('${escHtml(v.id)}')">🗑️</button>
+          </div>
+          <div class="hint" style="margin-bottom:6px;">
+            <strong>${paradas.length}</strong> paradas · <strong>${totUnid}</strong> unid. · <strong>$${fmtPesos(totVenta)}</strong>
+          </div>
+          ${paradasHtml}
+          <div style="display:flex; gap:6px; flex-wrap:wrap; margin-top:10px;">
+            <button type="button" class="btn-outline" style="padding:5px 9px; font-size:0.78rem;" onclick="imprimirHojaRuta('${escHtml(v.id)}')">🖨️ Hoja de Ruta</button>
+            <button type="button" class="btn-success" style="padding:5px 9px; font-size:0.78rem;" onclick="copiarRutaWhatsapp('${escHtml(v.id)}')">📋 WhatsApp</button>
+            <button type="button" class="btn-primary" style="padding:5px 9px; font-size:0.78rem;" onclick="abrirGoogleMapsViaje('${escHtml(v.id)}')">🗺️ Google Maps</button>
+          </div>
+        </div>`;
+      }).join('') : '<div class="hint">No hay viajes creados para esta fecha. Creá una camioneta arriba.</div>';
+
+      actualizarMarkersMapa();
+    }
+
+    function filtrarRuteoPorLoc(loc) {
+      document.getElementById('rutFiltroLocalidad').value = loc;
+      renderRuteo();
+    }
+
+    function toggleTodosCheckRuteo(checked) {
+      document.querySelectorAll('.chk-rut-ped').forEach(c => { c.checked = !!checked; });
+      const all = document.getElementById('chkRutAll');
+      if (all) all.checked = !!checked;
+    }
+
+    async function crearViaje() {
+      const vehiculo = String(document.getElementById('viajeVehiculo').value || '').trim();
+      if (!vehiculo) return alert('Ingresá el nombre del vehículo (ej: Camioneta 1).');
+      const chofer = String(document.getElementById('viajeChofer').value || '').trim();
+      const zona = String(document.getElementById('viajeZona').value || '').trim();
+      const fecha = document.getElementById('rutFecha').value || hoyLocalIso();
+      const id = 'VIA-' + Date.now();
+
+      const { error } = await db.from('viajes').insert({ id, fecha, vehiculo, chofer, zona, estado: 'ABIERTO' });
+      if (error) return alert('Error creando viaje: ' + error.message);
+
+      document.getElementById('viajeVehiculo').value = '';
+      document.getElementById('viajeChofer').value = '';
+      document.getElementById('viajeZona').value = '';
+      await cargarViajesDesdeNube();
+      document.getElementById('rutViajeDestino').value = id;
+    }
+
+    async function asignarSeleccionadosAViaje() {
+      const viajeId = document.getElementById('rutViajeDestino').value;
+      if (!viajeId) return alert('Elegí primero un viaje / camión destino.');
+      const ids = Array.from(document.querySelectorAll('.chk-rut-ped:checked')).map(c => c.value);
+      if (!ids.length) return alert('Seleccioná al menos un pedido con los casilleros.');
+
+      const { error } = await db.from('pedidos').update({ viaje_id: viajeId }).in('id', ids);
+      if (error) return alert('Error asignando pedidos: ' + error.message);
+
+      const all = document.getElementById('chkRutAll');
+      if (all) all.checked = false;
+      await cargarPedidosDesdeNube();
+    }
+
+    async function quitarPedidoDeViaje(pedidoId) {
+      const { error } = await db.from('pedidos').update({ viaje_id: null }).eq('id', pedidoId);
+      if (error) return alert('Error quitando pedido: ' + error.message);
+      await cargarPedidosDesdeNube();
+    }
+
+    async function borrarViaje(viajeId) {
+      if (!confirm('¿Borrar este viaje? Los pedidos volverán a quedar sin asignar.')) return;
+      await db.from('pedidos').update({ viaje_id: null }).eq('viaje_id', viajeId);
+      await db.from('viajes').delete().eq('id', viajeId);
+      await recargarRuteo();
+    }
+
+    function actualizarMarkersMapa() {
+      if (!mapaRuteo || !capaMarkersRuteo) return;
+      capaMarkersRuteo.clearLayers();
+      const bounds = [];
+
+      obtenerPedidosAprobadosParaRuteo().forEach(p => {
+        const cli = clientesMap.get(normCod(p.entidad));
+        if (!cli || !cli.lat || !cli.lng) return;
+        const lat = num(cli.lat);
+        const lng = num(cli.lng);
+        if (!lat || !lng) return;
+
+        const col = colorViaje(p.viaje_id);
+        const vObj = p.viaje_id ? viajesCache.find(v => v.id === p.viaje_id) : null;
+        const marker = L.circleMarker([lat, lng], {
+          radius: 9,
+          fillColor: col,
+          color: '#ffffff',
+          weight: 2,
+          opacity: 1,
+          fillOpacity: 0.92
+        }).addTo(capaMarkersRuteo);
+
+        marker.bindPopup(
+          `<strong>${escHtml(p.entidad)} — ${escHtml(p.nombre_cliente)}</strong><br/>` +
+          `${escHtml(p.direccion_cliente)}<br/>` +
+          `Viaje: <strong>${vObj ? escHtml(vObj.vehiculo) : 'Sin asignar'}</strong>`
+        );
+        bounds.push([lat, lng]);
+      });
+
+      if (bounds.length) {
+        mapaRuteo.fitBounds(bounds, { padding: [30, 30], maxZoom: 14 });
+      }
+    }
+
+    async function geocodificarPedidosDeHoy() {
+      const btn = document.getElementById('btnGeocodificar');
+      const msg = document.getElementById('msgGeocodificar');
+      const aprobados = obtenerPedidosAprobadosParaRuteo();
+
+      const pendientesMap = new Map();
+      aprobados.forEach(p => {
+        const ent = normCod(p.entidad);
+        if (!ent || ent === '-') return;
+        const cli = clientesMap.get(ent);
+        if (cli && num(cli.lat) !== 0 && num(cli.lng) !== 0) return;
+        const dir = cli ? [cli.direccion, cli.localidad].filter(Boolean).join(', ') : String(p.direccion_cliente || '').replace(' - ', ', ');
+        if (dir && dir !== '-') pendientesMap.set(ent, dir);
+      });
+
+      const lista = Array.from(pendientesMap.entries());
+      if (!lista.length) {
+        msg.className = 'hint ok-txt';
+        msg.textContent = 'Todos los clientes con pedidos aprobados ya tienen coordenadas guardadas ✓';
+        actualizarMarkersMapa();
+        return;
+      }
+
+      btn.disabled = true;
+      let okCount = 0;
+      for (let i = 0; i < lista.length; i++) {
+        const [entidad, dirTexto] = lista[i];
+        msg.className = 'hint';
+        msg.textContent = `⏳ Buscando coordenadas ${i + 1} / ${lista.length}: Entidad ${entidad}...`;
+
+        try {
+          const q = encodeURIComponent(`${dirTexto}, Buenos Aires, Argentina`);
+          const resp = await fetch(`https://nominatim.openstreetmap.org/search?format=json&limit=1&q=${q}`);
+          const data = await resp.json();
+          if (data && data.length > 0) {
+            const lat = Number(data[0].lat);
+            const lng = Number(data[0].lon);
+            await db.from('clientes').update({ lat, lng }).eq('entidad', entidad);
+            const cli = clientesMap.get(entidad) || { entidad };
+            cli.lat = lat;
+            cli.lng = lng;
+            clientesMap.set(entidad, cli);
+            okCount++;
+          }
+        } catch (err) {
+          console.warn('Error geocodificando', entidad, err);
+        }
+
+        if (i < lista.length - 1) {
+          await new Promise(r => setTimeout(r, 1100));
+        }
+      }
+
+      btn.disabled = false;
+      msg.className = 'hint ok-txt';
+      msg.textContent = `✅ Geocodificación lista: ${okCount} de ${lista.length} direcciones ubicadas y guardadas en Supabase.`;
+      inicializarMapaRuteo();
+      renderRuteo();
+    }
+
+    async function copiarRutaWhatsapp(viajeId) {
+      const v = viajesCache.find(x => x.id === viajeId);
+      if (!v) return;
+      const paradas = obtenerPedidosAprobadosParaRuteo().filter(p => p.viaje_id === viajeId);
+      if (!paradas.length) return alert('Este viaje no tiene paradas todavía.');
+
+      const lineas = paradas.map((p, i) => {
+        const cli = clientesMap.get(normCod(p.entidad));
+        const tel = cli && cli.telefono ? ` | Tel: ${cli.telefono}` : '';
+        return `${i + 1}. *${p.nombre_cliente}* (Ent. ${p.entidad})\n   ${p.direccion_cliente}${tel}`;
+      });
+      const msg = `*MAXI OFERTAS — HOJA DE RUTA*\n🚚 ${v.vehiculo}${v.chofer ? ' | Chofer: ' + v.chofer : ''}${v.zona ? ' | Zona: ' + v.zona : ''}\n📅 ${v.fecha || ''}\n\n${lineas.join('\n\n')}`;
+      const ok = await copiarTextoSeguro(msg);
+      alert(ok ? 'Hoja de ruta copiada para WhatsApp ✓' : 'No se pudo copiar automáticamente.');
+    }
+
+    function abrirGoogleMapsViaje(viajeId) {
+      const paradas = obtenerPedidosAprobadosParaRuteo().filter(p => p.viaje_id === viajeId);
+      if (!paradas.length) return alert('Este viaje no tiene paradas todavía.');
+      const dirs = paradas.map(p => {
+        const cli = clientesMap.get(normCod(p.entidad));
+        if (cli && cli.lat && cli.lng) return `${cli.lat},${cli.lng}`;
+        return `${String(p.direccion_cliente || '').replace(' - ', ', ')}, Buenos Aires, Argentina`;
+      });
+      const dest = encodeURIComponent(dirs[dirs.length - 1]);
+      const wp = dirs.length > 1 ? '&waypoints=' + encodeURIComponent(dirs.slice(0, -1).join('|')) : '';
+      window.open(`https://www.google.com/maps/dir/?api=1&destination=${dest}${wp}&travelmode=driving`, '_blank');
+    }
+
+    function imprimirHojaRuta(viajeId) {
+      const v = viajesCache.find(x => x.id === viajeId);
+      if (!v) return;
+      const paradas = obtenerPedidosAprobadosParaRuteo().filter(p => p.viaje_id === viajeId);
+      const logoSrc = document.getElementById('logoMaxiOfertas')?.getAttribute('src') || '';
+      const fechaImp = new Date().toLocaleString('es-AR', { dateStyle: 'short', timeStyle: 'short' });
+
+      let totVenta = 0, totUnid = 0;
+      const filas = paradas.map((p, i) => {
+        const m = metricasPed(p);
+        const cli = clientesMap.get(normCod(p.entidad));
+        const tel = cli && cli.telefono ? cli.telefono : '-';
+        totVenta += m.venta;
+        totUnid += m.unidTotal;
+        return `<tr>
+          <td class="imp-center"><strong>${i + 1}</strong></td>
+          <td><strong>${escHtml(p.entidad)}</strong> — ${escHtml(p.nombre_cliente)}</td>
+          <td>${escHtml(p.direccion_cliente)}</td>
+          <td>${escHtml(tel)}</td>
+          <td class="imp-center">${m.unidTotal}</td>
+          <td class="imp-num">$${fmtPesos(m.venta)}</td>
+          <td style="width:90px;"></td>
+        </tr>`;
+      }).join('');
+
+      document.getElementById('areaImpresion').innerHTML = `
+        <div class="imp-header">
+          <div>${logoSrc ? `<img class="imp-logo" src="${logoSrc}" alt="Maxi Ofertas" />` : '<strong>MAXI OFERTAS</strong>'}</div>
+          <div class="imp-titulo">
+            <h2>HOJA DE RUTA — ${escHtml(v.vehiculo.toUpperCase())}</h2>
+            <p>Fecha reparto: ${escHtml(v.fecha || '')} · Impreso: ${escHtml(fechaImp)}</p>
+          </div>
+        </div>
+        <div class="imp-meta">
+          <div><strong>VEHÍCULO:</strong> ${escHtml(v.vehiculo)}</div>
+          <div><strong>CHOFER:</strong> ${escHtml(v.chofer || '-')}</div>
+          <div><strong>ZONA:</strong> ${escHtml(v.zona || '-')}</div>
+          <div><strong>PARADAS:</strong> ${paradas.length}</div>
+        </div>
+        <table class="imp-table">
+          <thead>
+            <tr>
+              <th class="imp-center">#</th>
+              <th>CLIENTE</th>
+              <th>DIRECCIÓN / LOCALIDAD</th>
+              <th>TELÉFONO</th>
+              <th class="imp-center">UNID.</th>
+              <th class="imp-num">TOTAL</th>
+              <th class="imp-center">FIRMA / RECIB.</th>
+            </tr>
+          </thead>
+          <tbody>
+            ${filas || '<tr><td colspan="7" class="imp-center">Sin paradas asignadas.</td></tr>'}
+          </tbody>
+        </table>
+        <div class="imp-totales">
+          <div class="imp-resumen-izq">
+            <div><strong>Total paradas:</strong> ${paradas.length}</div>
+            <div><strong>Total unidades:</strong> ${totUnid} unid.</div>
+          </div>
+          <div class="imp-total-box">
+            <span>Total carga</span>
+            <strong>$${fmtPesos(totVenta)}</strong>
+          </div>
+        </div>
+      `;
+      window.print();
     }
 
     function escHtml(v) {
