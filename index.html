@@ -736,8 +736,8 @@
 
       <hr style="border:none; border-top:1px solid var(--mo-borde); margin:20px 0;" />
 
-      <h3>Control de Precio Especial por Artículo (Solo Reparto)</h3>
-      <p class="hint">Definí un precio especial y la cantidad mínima (en unidades). Al cargar un pedido de <strong>Reparto</strong>, si el vendedor alcanza esa cantidad, se aplica automáticamente sin que pueda modificarlo. En <strong>Salón</strong> no se aplica.</p>
+      <h3>Control de Precio Especial por Artículo</h3>
+      <p class="hint">Definí un precio especial, la cantidad mínima (en unidades) y en qué modalidad aplica (<strong>Solo Reparto</strong>, <strong>Solo Salón</strong> o <strong>Salón y Reparto</strong>). Al alcanzar la cantidad mínima en esa modalidad, el precio se aplica automáticamente sin que el vendedor pueda modificarlo.</p>
       <div class="filter-bar">
         <div class="filter-grid">
           <div style="grid-column: span 2;">
@@ -765,6 +765,7 @@
               <th>Precio Lista (Reparto)</th>
               <th>Precio Especial ($)</th>
               <th>Cant. Mín. (Unid.)</th>
+              <th>Aplica a</th>
               <th>Estado</th>
               <th>Acción</th>
             </tr>
@@ -813,7 +814,13 @@
       lng: -58.3389
     };
 
-    const db = window.supabase.createClient(SUPABASE_URL, SUPABASE_KEY);
+    const db = window.supabase.createClient(SUPABASE_URL, SUPABASE_KEY, {
+      auth: {
+        persistSession: false,
+        autoRefreshToken: true,
+        detectSessionInUrl: false
+      }
+    });
 
     let clientesMap = new Map();
     let articulosMap = new Map();
@@ -839,6 +846,25 @@
 
     function normModalidad(v) {
       return String(v || 'REPARTO').trim().toUpperCase() === 'SALON' ? 'SALON' : 'REPARTO';
+    }
+
+    function normModalidadEspecial(v) {
+      const m = String(v || 'REPARTO').trim().toUpperCase();
+      if (m === 'SALON' || m === 'AMBOS') return m;
+      return 'REPARTO';
+    }
+
+    function etiquetaModalidadEspecial(v) {
+      const m = normModalidadEspecial(v);
+      if (m === 'SALON') return 'Solo Salón';
+      if (m === 'AMBOS') return 'Salón y Reparto';
+      return 'Solo Reparto';
+    }
+
+    function aplicaEspecialEnModalidad(modEspecial, modalidadPedido) {
+      const esp = normModalidadEspecial(modEspecial);
+      if (esp === 'AMBOS') return true;
+      return esp === normModalidad(modalidadPedido);
     }
 
     function etiquetaModalidad(v) {
@@ -1170,6 +1196,7 @@
       document.getElementById('btnCambiarClave').style.display = 'none';
       document.getElementById('btnCerrarSesion').style.display = 'none';
       document.getElementById('badgeRol').textContent = 'Sin sesión';
+      document.getElementById('loginUsuario').value = '';
       document.getElementById('loginPassword').value = '';
       document.getElementById('msgLogin').textContent = '';
       document.getElementById('gateLogin').style.display = 'block';
@@ -1203,13 +1230,13 @@
         badge.textContent = '⚠️ Falta configurar Supabase Key';
         return;
       }
+      try {
+        Object.keys(localStorage).forEach(k => { if (k.startsWith('sb-')) localStorage.removeItem(k); });
+        Object.keys(sessionStorage).forEach(k => { if (k.startsWith('sb-')) sessionStorage.removeItem(k); });
+      } catch (_) {}
+
       badge.textContent = '🟢 Conectado a Supabase';
       badge.classList.add('online');
-
-      const { data } = await db.auth.getSession();
-      if (data?.session?.user) {
-        await cargarPerfilYActivarVista(data.session.user);
-      }
     }
 
     async function cargarMaestrosNube() {
@@ -1230,7 +1257,8 @@
           cod,
           precio_editable: !!a.precio_editable,
           precio_manual_piso: num(a.precio_manual_piso),
-          cant_min_precio_manual: num(a.cant_min_precio_manual)
+          cant_min_precio_manual: num(a.cant_min_precio_manual),
+          modalidad_precio_especial: normModalidadEspecial(a.modalidad_precio_especial)
         };
         mapaUnicoArt.set(cod, item);
         articulosMap.set(cod, item);
@@ -1271,7 +1299,7 @@
       const mostrados = filtrados.slice(0, limite);
 
       if (!mostrados.length) {
-        tbody.innerHTML = '<tr><td colspan="7" style="text-align:center; color:#71717a;">No hay artículos que coincidan con el filtro.</td></tr>';
+        tbody.innerHTML = '<tr><td colspan="8" style="text-align:center; color:#71717a;">No hay artículos que coincidan con el filtro.</td></tr>';
         return;
       }
 
@@ -1280,12 +1308,20 @@
         const codId = a.cod.replace(/[^a-zA-Z0-9_-]/g, '_');
         const piso = num(a.precio_manual_piso) || '';
         const cantMin = num(a.cant_min_precio_manual) || '';
+        const modEsp = normModalidadEspecial(a.modalidad_precio_especial);
         return `<tr>
           <td><strong>${escHtml(a.cod)}</strong></td>
           <td>${escHtml(a.nombre)}</td>
           <td>$${fmtPesos(a.precio_uni)}</td>
           <td><input id="piso_${codId}" type="number" step="0.01" min="0" value="${piso}" placeholder="Ej: 1200" style="width:95px;" /></td>
           <td><input id="cmin_${codId}" type="number" step="1" min="0" value="${cantMin}" placeholder="Ej: 12" style="width:85px;" /></td>
+          <td>
+            <select id="modesp_${codId}" style="width:160px; padding:5px 7px; font-size:0.8rem;">
+              <option value="REPARTO" ${modEsp === 'REPARTO' ? 'selected' : ''}>🚚 Solo Reparto</option>
+              <option value="SALON" ${modEsp === 'SALON' ? 'selected' : ''}>🏪 Solo Salón</option>
+              <option value="AMBOS" ${modEsp === 'AMBOS' ? 'selected' : ''}>🚚+🏪 Salón y Reparto</option>
+            </select>
+          </td>
           <td>${hab ? '<span class="badge ok">⭐ Habilitado</span>' : '<span class="badge warn">🔒 Deshabilitado</span>'}</td>
           <td style="display:flex; gap:6px;">
             <button type="button" class="btn-success" style="padding:4px 9px; font-size:0.78rem;" onclick="guardarPrecioEditable('${escHtml(a.cod)}', '${codId}', true)">
@@ -1295,7 +1331,7 @@
           </td>
         </tr>`;
       }).join('') + (filtrados.length > limite
-        ? `<tr><td colspan="7" style="text-align:center; color:#71717a;">Mostrando ${limite} de ${filtrados.length} resultados. Refiná la búsqueda para ver más.</td></tr>`
+        ? `<tr><td colspan="8" style="text-align:center; color:#71717a;">Mostrando ${limite} de ${filtrados.length} resultados. Refiná la búsqueda para ver más.</td></tr>`
         : '');
     }
 
@@ -1303,13 +1339,14 @@
       if (rolActivo !== 'admin') return;
       const piso = num(document.getElementById(`piso_${codId}`)?.value);
       const cantMin = num(document.getElementById(`cmin_${codId}`)?.value);
+      const modEsp = normModalidadEspecial(document.getElementById(`modesp_${codId}`)?.value);
 
       if (habilitar && piso <= 0) {
         return alert('Ingresá un Precio Especial ($) mayor a 0 antes de habilitar.');
       }
 
       const payload = habilitar
-        ? { precio_editable: true, precio_manual_piso: piso, cant_min_precio_manual: cantMin }
+        ? { precio_editable: true, precio_manual_piso: piso, cant_min_precio_manual: cantMin, modalidad_precio_especial: modEsp }
         : { precio_editable: false };
 
       const { error } = await db.from('articulos').update(payload).eq('cod', cod);
@@ -1321,6 +1358,7 @@
         if (habilitar) {
           art.precio_manual_piso = piso;
           art.cant_min_precio_manual = cantMin;
+          art.modalidad_precio_especial = modEsp;
         }
       }
       renderAdminPreciosEditables();
@@ -1349,7 +1387,7 @@
       const filtrados = articulosLista.filter(a => {
         const tieneEsc2 = num(a.cant2) > 0 && num(a.precio2) > 0;
         const tieneEsc3 = num(a.cant3) > 0 && num(a.precio3) > 0;
-        const tieneEsp = !esSalon && !!a.precio_editable && num(a.precio_manual_piso) > 0;
+        const tieneEsp = !!a.precio_editable && num(a.precio_manual_piso) > 0 && aplicaEspecialEnModalidad(a.modalidad_precio_especial, modalidad);
         if (soloEscala && !tieneEsc2 && !tieneEsc3 && !tieneEsp) return false;
         if (!q) return true;
         return a.cod.toLowerCase().includes(q) || String(a.nombre || '').toLowerCase().includes(q);
@@ -1383,9 +1421,11 @@
 
         let espHtml = '<span style="color:#a1a1aa;">—</span>';
         if (a.precio_editable && num(a.precio_manual_piso) > 0) {
-          espHtml = esSalon
-            ? '<span class="badge warn" title="El precio especial aplica únicamente en modalidad Reparto">Solo Reparto</span>'
-            : `<span class="badge ok">⭐ $${fmtPesos(a.precio_manual_piso)} (${num(a.cant_min_precio_manual)}+ u.)</span>`;
+          const modEsp = normModalidadEspecial(a.modalidad_precio_especial);
+          const etiqEsp = etiquetaModalidadEspecial(modEsp);
+          espHtml = aplicaEspecialEnModalidad(modEsp, modalidad)
+            ? `<span class="badge ok">⭐ $${fmtPesos(a.precio_manual_piso)} (${num(a.cant_min_precio_manual)}+ u.) · ${etiqEsp}</span>`
+            : `<span class="badge warn" title="El precio especial aplica únicamente en ${etiqEsp}">${etiqEsp}</span>`;
         }
 
         const btnAccion = puedeCargar
@@ -1426,8 +1466,8 @@
       const lbl = document.getElementById('lblModalidadTotal');
       if (msg) {
         msg.textContent = mod === 'SALON'
-          ? 'Precios de Salón (sin recargo del 5%; sin precio especial).'
-          : 'Precios de Reparto (lista vigente + precios especiales).';
+          ? 'Precios de Salón (sin recargo del 5% + precios especiales habilitados para Salón).'
+          : 'Precios de Reparto (lista vigente + precios especiales habilitados para Reparto).';
       }
       if (lbl) lbl.textContent = etiquetaModalidad(mod);
     }
@@ -1539,21 +1579,24 @@
     }
 
     function resolverPrecioVenta(art, unidRef, modalidad = 'REPARTO') {
-      const esReparto = normModalidad(modalidad) === 'REPARTO';
+      const modEsp = normModalidadEspecial(art.modalidad_precio_especial);
+      const aplicaEnMod = aplicaEspecialEnModalidad(modEsp, modalidad);
       const editable = !!art.precio_editable;
       const piso = num(art.precio_manual_piso);
       const cantMin = num(art.cant_min_precio_manual);
-      const cumpleEspecial = esReparto && editable && piso > 0 && unidRef >= cantMin;
+      const cumpleEspecial = aplicaEnMod && editable && piso > 0 && unidRef >= cantMin;
 
       if (cumpleEspecial) {
-        return { precio: piso, esEspecial: true, editable, piso, cantMin };
+        return { precio: piso, esEspecial: true, editable, piso, cantMin, modEsp, aplicaEnMod };
       }
       return {
         precio: resolverPrecioEscala(art, unidRef, modalidad),
         esEspecial: false,
         editable,
         piso,
-        cantMin
+        cantMin,
+        modEsp,
+        aplicaEnMod
       };
     }
 
@@ -1600,11 +1643,11 @@
 
       let extraInfo = ` | ${etiquetaModalidad(modalidad)}`;
       if (res.esEspecial) {
-        extraInfo += ` | ⭐ Precio especial aplicado ($${fmtPesos(res.piso)} desde ${res.cantMin} unid.)`;
-      } else if (modalidad === 'REPARTO' && res.editable && res.piso > 0 && res.cantMin > 0) {
+        extraInfo += ` | ⭐ Precio especial aplicado ($${fmtPesos(res.piso)} desde ${res.cantMin} unid. · ${etiquetaModalidadEspecial(res.modEsp)})`;
+      } else if (res.aplicaEnMod && res.editable && res.piso > 0 && res.cantMin > 0) {
         extraInfo += ` | 🔒 Precio especial ($${fmtPesos(res.piso)}) disponible desde ${res.cantMin} unid.`;
-      } else if (modalidad === 'SALON' && res.editable && res.piso > 0) {
-        extraInfo += ' | ℹ️ Precio especial solo aplica en Reparto';
+      } else if (!res.aplicaEnMod && res.editable && res.piso > 0) {
+        extraInfo += ` | ℹ️ Precio especial habilitado solo para ${etiquetaModalidadEspecial(res.modEsp)}`;
       }
 
       document.getElementById('artInfo').textContent =
