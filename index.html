@@ -892,6 +892,37 @@
         text-align: center;
       }
     }
+
+    .demo-ribbon {
+      background: #14532d;
+      color: #dcfce7;
+      font-size: 0.78rem;
+      padding: 7px 18px;
+      display: flex;
+      flex-wrap: wrap;
+      justify-content: space-between;
+      align-items: center;
+      gap: 8px;
+      border-bottom: 1px solid #166534;
+    }
+    .demo-role-btns {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 6px;
+      align-items: center;
+    }
+    .demo-role-btn {
+      background: rgba(255,255,255,0.12);
+      color: #ffffff;
+      border: 1px solid rgba(255,255,255,0.28);
+      border-radius: 6px;
+      padding: 4px 10px;
+      font-size: 0.75rem;
+      font-weight: 700;
+      cursor: pointer;
+    }
+    .demo-role-btn:hover { background: rgba(255,255,255,0.22); }
+    .demo-role-btn.active { background: #22c55e; color: #052e16; border-color: #22c55e; }
   </style>
 </head>
 <body>
@@ -1027,7 +1058,7 @@
       <div class="grid" style="grid-template-columns: repeat(auto-fit, minmax(140px, 1fr)); align-items:end;">
         <div style="grid-column: span 2;">
           <label>Artículo (COD o Nombre)</label>
-          <input id="artCodigo" type="text" placeholder="Escribí COD (ej: 16378) o nombre..." oninput="alBuscarArticulo()" />
+          <input id="artCodigo" type="text" placeholder="Escaneá barra/EAN, escribí COD (ej: 16378) o nombre..." oninput="alBuscarArticulo()" />
           <select id="artSelector" style="margin-top:6px;" onchange="seleccionarDesdeCombo()">
             <option value="">— Elegir artículo —</option>
           </select>
@@ -1589,6 +1620,7 @@
     let clientesMap = new Map();
     let articulosMap = new Map();
     let articulosLista = [];
+    let barrasMap = new Map(); // codigo_barras -> [cod1, cod2, ...]
     let pedidoItems = [];
     let pedidosCache = [];
     let viajesCache = [];
@@ -2119,6 +2151,28 @@
       });
 
       articulosLista = Array.from(mapaUnicoArt.values());
+
+      // Cargar códigos de barras (EAN / DUN / packs) opcionales desde Supabase
+      try {
+        const barrasData = await traerTodosLosRegistros('articulo_codigos_barras', 'id', true);
+        barrasMap = new Map();
+        barrasData.forEach(b => {
+          const cb = normCod(b.codigo_barras);
+          const cod = normCod(b.cod);
+          if (!cb || !cod) return;
+          if (!barrasMap.has(cb)) barrasMap.set(cb, []);
+          if (!barrasMap.get(cb).includes(cod)) barrasMap.get(cb).push(cod);
+          const cbSinCeros = cb.replace(/^0+/, '');
+          if (cbSinCeros && cbSinCeros !== cb) {
+            if (!barrasMap.has(cbSinCeros)) barrasMap.set(cbSinCeros, []);
+            if (!barrasMap.get(cbSinCeros).includes(cod)) barrasMap.get(cbSinCeros).push(cod);
+          }
+        });
+      } catch (e) {
+        console.warn('No se pudo cargar articulo_codigos_barras:', e);
+        barrasMap = new Map();
+      }
+
       cargandoMaestros = false;
 
       filtrarSelectorArticulo();
@@ -2353,8 +2407,14 @@
       }
       const exacto = buscarArticuloPorCod(qRaw);
       const codExacto = exacto ? exacto.cod : '';
+      const codsBarra = q ? (barrasMap.get(qRaw) || barrasMap.get(qRaw.replace(/^0+/, '')) || []) : [];
+      const setBarra = new Set(codsBarra.map(String));
       const coincidencias = q
-        ? articulosLista.filter(a => a.cod.toLowerCase().includes(q) || String(a.nombre || '').toLowerCase().includes(q)).slice(0, 100)
+        ? articulosLista.filter(a =>
+            a.cod.toLowerCase().includes(q) ||
+            String(a.nombre || '').toLowerCase().includes(q) ||
+            setBarra.has(a.cod)
+          ).slice(0, 100)
         : articulosLista.slice(0, 100);
 
       sel.innerHTML = '<option value="">— Elegir artículo (' + coincidencias.length + ') —</option>' +
@@ -2456,6 +2516,15 @@
       if (articulosMap.has(cod)) return articulosMap.get(cod);
       const sinCeros = cod.replace(/^0+/, '');
       if (sinCeros && articulosMap.has(sinCeros)) return articulosMap.get(sinCeros);
+
+      const codsPorBarra = barrasMap.get(cod) || (sinCeros ? barrasMap.get(sinCeros) : null);
+      if (codsPorBarra && codsPorBarra.length === 1) {
+        return articulosMap.get(codsPorBarra[0]) || null;
+      }
+      if (codsPorBarra && codsPorBarra.length > 1) {
+        return null;
+      }
+
       return articulosLista.find(a => a.cod.toLowerCase() === cod.toLowerCase()) || null;
     }
 
@@ -2471,10 +2540,15 @@
         precioEl.value = '';
         if (cod) {
           const cantCoinc = document.getElementById('artSelector').options.length - 1;
-          if (cantCoinc > 0) {
+          const sinCeros = cod.replace(/^0+/, '');
+          const colision = barrasMap.get(cod) || (sinCeros ? barrasMap.get(sinCeros) : null);
+          if (colision && colision.length > 1) {
+            document.getElementById('artInfo').innerHTML =
+              `<span class="err-txt">La barra ${escHtml(cod)} corresponde a ${colision.length} artículos (${escHtml(colision.join(', '))}). Elegí el correcto en el desplegable.</span>`;
+          } else if (cantCoinc > 0) {
             document.getElementById('artInfo').textContent = `Encontramos ${cantCoinc} coincidencia(s). Elegí el artículo en el desplegable.`;
           } else {
-            document.getElementById('artInfo').innerHTML = `<span class="err-txt">No se encontró "${escHtml(cod)}" en artículos.</span>`;
+            document.getElementById('artInfo').innerHTML = `<span class="err-txt">No se encontró "${escHtml(cod)}" en artículos ni en códigos de barras.</span>`;
           }
         } else {
           document.getElementById('artInfo').textContent = 'Escribí el COD exacto o buscá por nombre y elegilo en el desplegable.';
@@ -3207,8 +3281,9 @@
       if (!el) return;
       if (!mapaRuteo) {
         mapaRuteo = L.map('mapaRuteo').setView([DEPOSITO.lat, DEPOSITO.lng], 12);
-        L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', {
-          attribution: '&copy; OpenStreetMap'
+        L.tileLayer('https://server.arcgisonline.com/ArcGIS/rest/services/World_Street_Map/MapServer/tile/{z}/{y}/{x}', {
+          attribution: 'Tiles &copy; Esri',
+          maxZoom: 18
         }).addTo(mapaRuteo);
         capaMarkersRuteo = L.layerGroup().addTo(mapaRuteo);
       }
