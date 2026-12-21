@@ -727,7 +727,7 @@
       .login-gate { padding: 18px 10px; }
     }
 
-    /* IMPRESIÓN LIMPIA EN BLANCO Y NEGRO (SIN FONDOS NEGROS MACIZOS) */
+    /* IMPRESIÓN A4 CON LOGO ORIGINAL DE ENCAJA */
     #areaImpresion { display: none; }
 
     @media print {
@@ -750,14 +750,44 @@
         display: flex;
         justify-content: space-between;
         align-items: center;
+        gap: 14px;
         border-bottom: 2px solid #000;
-        padding-bottom: 8px;
+        padding-bottom: 10px;
         margin-bottom: 12px;
       }
       .imp-brand {
         display: flex;
+        align-items: center;
+        flex-shrink: 0;
+      }
+      .imp-brand-logo-wrap {
+        display: flex;
+        align-items: center;
+        gap: 10px;
+      }
+      .imp-logo {
+        display: block;
+        height: 58px;
+        width: auto;
+        max-width: 160px;
+        object-fit: contain;
+        flex-shrink: 0;
+        -webkit-print-color-adjust: exact;
+        print-color-adjust: exact;
+      }
+      .imp-brand-meta,
+      .imp-brand-fallback {
+        display: flex;
         flex-direction: column;
         gap: 2px;
+      }
+      .imp-brand-module {
+        font-family: 'Plus Jakarta Sans', Arial, sans-serif;
+        font-size: 11pt;
+        font-weight: 700;
+        letter-spacing: 0.04em;
+        text-transform: uppercase;
+        color: #000;
       }
       .imp-brand-title {
         font-family: 'Plus Jakarta Sans', Arial, sans-serif;
@@ -3454,6 +3484,82 @@
       window.open(`https://www.google.com/maps/dir/?api=1&origin=${origin}&destination=${dest}${wp}&travelmode=driving`, '_blank');
     }
 
+    function obtenerLogoImpresionHtml() {
+      const headerLogo = document.getElementById('logoEnCaja');
+      const logoSrc = (headerLogo && headerLogo.complete && headerLogo.naturalWidth > 0)
+        ? (headerLogo.currentSrc || headerLogo.getAttribute('src') || 'logo-encaja.jpg')
+        : (headerLogo?.getAttribute('src') || 'logo-encaja.jpg');
+      return `
+        <div class="imp-brand">
+          <div class="imp-brand-logo-wrap">
+            <img
+              class="imp-logo"
+              src="${escHtml(logoSrc)}"
+              alt="EnCaja"
+            />
+            <div class="imp-brand-meta">
+              <span class="imp-brand-module">Reparto</span>
+              <span class="imp-brand-sub">${escHtml(EMPRESA_NOMBRE)}</span>
+            </div>
+          </div>
+          <div class="imp-brand-fallback" style="display:none;">
+            <span class="imp-brand-title">EnCaja · Reparto</span>
+            <span class="imp-brand-sub">${escHtml(EMPRESA_NOMBRE)}</span>
+          </div>
+        </div>
+      `;
+    }
+
+    function dispararImpresionConLogo(area) {
+      const img = area.querySelector('.imp-logo');
+      const logoWrap = area.querySelector('.imp-brand-logo-wrap');
+      const fallback = area.querySelector('.imp-brand-fallback');
+      let yaImprimio = false;
+      let timerFallback = null;
+
+      const mostrarFallback = () => {
+        if (logoWrap) logoWrap.style.display = 'none';
+        if (fallback) fallback.style.display = 'flex';
+      };
+
+      const lanzar = () => {
+        if (yaImprimio) return;
+        yaImprimio = true;
+        if (timerFallback) {
+          clearTimeout(timerFallback);
+          timerFallback = null;
+        }
+        window.print();
+      };
+
+      if (!img) {
+        mostrarFallback();
+        lanzar();
+        return;
+      }
+
+      if (img.complete) {
+        if (img.naturalWidth === 0) {
+          mostrarFallback();
+        }
+        lanzar();
+        return;
+      }
+
+      timerFallback = setTimeout(lanzar, 2000);
+      img.onload = () => {
+        if (typeof img.decode === 'function') {
+          img.decode().catch(() => {}).then(lanzar);
+        } else {
+          lanzar();
+        }
+      };
+      img.onerror = () => {
+        mostrarFallback();
+        lanzar();
+      };
+    }
+
     function imprimirHojaRuta(viajeId) {
       const v = viajesCache.find(x => x.id === viajeId);
       if (!v) return;
@@ -3479,12 +3585,10 @@
         </tr>`;
       }).join('');
 
-      document.getElementById('areaImpresion').innerHTML = `
+      const area = document.getElementById('areaImpresion');
+      area.innerHTML = `
         <div class="imp-header">
-          <div class="imp-brand">
-            <span class="imp-brand-title">EnCaja · Reparto</span>
-            <span class="imp-brand-sub">${escHtml(EMPRESA_NOMBRE)}</span>
-          </div>
+          ${obtenerLogoImpresionHtml()}
           <div class="imp-titulo">
             <h2>HOJA DE RUTA — ${escHtml(v.vehiculo.toUpperCase())}</h2>
             <p>Salida: ${escHtml(DEPOSITO.direccion)} · Impreso: ${escHtml(fechaImp)}</p>
@@ -3523,7 +3627,7 @@
           </div>
         </div>
       `;
-      window.print();
+      dispararImpresionConLogo(area);
     }
 
     function escHtml(v) {
@@ -3544,7 +3648,7 @@
 
       const cli = clientesMap.get(normCod(p.entidad));
       const telefono = cli && cli.telefono ? cli.telefono : '-';
-      // Encabezado tipográfico limpio en blanco y negro (EnCaja · Reparto)
+      // Encabezado con logo original de EnCaja (con respaldo tipográfico)
       const fechaImp = new Date().toLocaleString('es-AR', { dateStyle: 'short', timeStyle: 'short' });
       const modTexto = etiquetaModalidad(p.modalidad).toUpperCase();
       const tituloHoja = p.armado ? `PEDIDO ARMADO (${modTexto}) — PARA FACTURAR` : `PEDIDO PARA ARMAR (${modTexto})`;
@@ -3591,10 +3695,7 @@
       const area = document.getElementById('areaImpresion');
       area.innerHTML = `
         <div class="imp-header">
-          <div class="imp-brand">
-            <span class="imp-brand-title">EnCaja · Reparto</span>
-            <span class="imp-brand-sub">${escHtml(EMPRESA_NOMBRE)}</span>
-          </div>
+          ${obtenerLogoImpresionHtml()}
           <div class="imp-titulo">
             <h2>${tituloHoja}</h2>
             <p>Modalidad: ${modTexto} · Impreso: ${escHtml(fechaImp)}</p>
@@ -3652,7 +3753,7 @@
         </div>
       `;
 
-      window.print();
+      dispararImpresionConLogo(area);
     }
 
     function leerExcel(file, cb) {
