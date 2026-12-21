@@ -727,7 +727,7 @@
       .login-gate { padding: 18px 10px; }
     }
 
-    /* IMPRESIÓN A4 CON LOGO ORIGINAL DE ENCAJA */
+    /* IMPRESIÓN A4 CON LOGO ENCAJA SIN FONDO NEGRO */
     #areaImpresion { display: none; }
 
     @media print {
@@ -3485,10 +3485,7 @@
     }
 
     function obtenerLogoImpresionHtml() {
-      const headerLogo = document.getElementById('logoEnCaja');
-      const logoSrc = (headerLogo && headerLogo.complete && headerLogo.naturalWidth > 0)
-        ? (headerLogo.currentSrc || headerLogo.getAttribute('src') || 'logo-encaja.jpg')
-        : (headerLogo?.getAttribute('src') || 'logo-encaja.jpg');
+      const logoSrc = 'logo-encaja-print.png';
       return `
         <div class="imp-brand">
           <div class="imp-brand-logo-wrap">
