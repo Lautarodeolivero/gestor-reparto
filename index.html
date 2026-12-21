@@ -1257,7 +1257,7 @@
           </div>
           <div>
             <label>Margen Mínimo (%)</label>
-            <input id="margenMin" type="number" value="13" step="0.5" oninput="renderAdmin()" />
+            <input id="margenMin" type="number" value="13" step="0.5" oninput="this.dataset.touched='1'; renderAdmin()" />
           </div>
           <div style="display:flex; gap:8px; flex-wrap:wrap;">
             <button type="button" class="btn-outline" onclick="cargarPedidosDesdeNube()" title="Refrescar desde Supabase">🔄</button>
@@ -1566,6 +1566,11 @@
     const COLORES_VIAJE = ['#15803d', '#1d4ed8', '#b45309', '#b91c1c', '#6d28d9', '#0e7490', '#be185d', '#3f6212'];
 
     // DEPÓSITO FIJO — MaxiOfertas Claypole
+    let empresaNombreActual = EMPRESA_NOMBRE;
+    let dominioInternoActual = DOMINIO_INTERNO;
+    let factorRecargoRepartoActual = FACTOR_RECARGO_REPARTO;
+    let margenMinimoDefaultActual = 13;
+
     const DEPOSITO = {
       nombre: 'Depósito MaxiOfertas Claypole',
       direccion: 'Av. Lacaze 5948, B1849 Claypole, Provincia de Buenos Aires, Argentina',
@@ -1639,15 +1644,17 @@
     function precioSegunModalidad(precioBase, modalidad) {
       const p = num(precioBase);
       if (p <= 0) return 0;
+      const factor = factorRecargoRepartoActual > 0 ? factorRecargoRepartoActual : FACTOR_RECARGO_REPARTO;
       return normModalidad(modalidad) === 'SALON'
-        ? Number((p / FACTOR_RECARGO_REPARTO).toFixed(4))
+        ? Number((p / factor).toFixed(4))
         : p;
     }
 
     function usuarioAEmail(usuarioRaw) {
       const limpio = String(usuarioRaw || '').trim().toLowerCase().replace(/\s+/g, '');
       if (!limpio) return '';
-      return limpio.includes('@') ? limpio : `${limpio}@${DOMINIO_INTERNO}`;
+      const dom = dominioInternoActual || DOMINIO_INTERNO;
+      return limpio.includes('@') ? limpio : `${limpio}@${dom}`;
     }
 
     function num(v) {
@@ -1828,6 +1835,12 @@
 
       rolActivo = perfil.rol;
       usuarioActivo = perfil.usuario;
+      const cfg = await cargarConfiguracionNube();
+      if (cfg && (cfg.activo === false || (cfg.vence_en && String(cfg.vence_en) < hoyLocalIso()))) {
+        msgEl.className = 'hint err-txt';
+        msgEl.textContent = 'El servicio está suspendido o vencido. Contactá al administrador.';
+        return false;
+      }
       if (rolActivo === 'equipo' && !document.getElementById('pedOperador').value) {
         document.getElementById('pedOperador').value = perfil.usuario;
       }
@@ -1981,6 +1994,84 @@
       }
       if (id === 'maestros') renderAdminPreciosEditables();
       if (id === 'consulta') renderConsultaPrecios();
+    }
+
+    function aplicarConfiguracionEnUI(cfg) {
+      if (!cfg) return;
+      if (cfg.nombre_empresa) {
+        empresaNombreActual = String(cfg.nombre_empresa).trim();
+        document.title = `${cfg.modulo_nombre || 'EnCaja · Reparto'} — ${empresaNombreActual}`;
+      }
+      if (cfg.dominio_interno) {
+        dominioInternoActual = String(cfg.dominio_interno).trim().toLowerCase();
+      }
+      if (cfg.recargo_reparto !== null && cfg.recargo_reparto !== undefined && num(cfg.recargo_reparto) > 0) {
+        factorRecargoRepartoActual = num(cfg.recargo_reparto);
+      }
+      if (cfg.margen_minimo_pct !== null && cfg.margen_minimo_pct !== undefined) {
+        margenMinimoDefaultActual = num(cfg.margen_minimo_pct);
+        const inpMargen = document.getElementById('margenMin');
+        if (inpMargen && !inpMargen.dataset.touched) {
+          inpMargen.value = margenMinimoDefaultActual;
+        }
+      }
+      if (cfg.deposito_nombre) DEPOSITO.nombre = String(cfg.deposito_nombre).trim();
+      if (cfg.deposito_direccion) DEPOSITO.direccion = String(cfg.deposito_direccion).trim();
+      if (typeof cfg.deposito_lat === 'number' && Number.isFinite(cfg.deposito_lat)) DEPOSITO.lat = cfg.deposito_lat;
+      if (typeof cfg.deposito_lng === 'number' && Number.isFinite(cfg.deposito_lng)) DEPOSITO.lng = cfg.deposito_lng;
+
+      const moduloEl = document.querySelector('header .brand-module');
+      if (moduloEl && cfg.modulo_nombre) moduloEl.textContent = String(cfg.modulo_nombre).trim();
+
+      const loginSubEl = document.querySelector('.login-card-head p');
+      if (loginSubEl) {
+        const mod = cfg.modulo_nombre ? `Módulo de ${String(cfg.modulo_nombre).trim()}` : 'Módulo de Reparto';
+        loginSubEl.textContent = empresaNombreActual ? `${mod} · ${empresaNombreActual}` : mod;
+      }
+
+      const logoHeader = document.getElementById('logoEnCaja');
+      const logoLogin = document.getElementById('logoEnCajaLogin');
+      if (cfg.logo_url) {
+        const url = String(cfg.logo_url).trim();
+        if (logoHeader && logoHeader.getAttribute('src') !== url) logoHeader.src = url;
+        if (logoLogin && logoLogin.getAttribute('src') !== url) logoLogin.src = url;
+      }
+      if (cfg.logo_print_url) {
+        window.CONFIG_LOGO_PRINT = String(cfg.logo_print_url).trim();
+      }
+
+      if (cfg.color_primario) document.documentElement.style.setProperty('--ec-green-dark', cfg.color_primario);
+      if (cfg.color_acento) document.documentElement.style.setProperty('--ec-green', cfg.color_acento);
+      if (cfg.color_fondo_oscuro) document.documentElement.style.setProperty('--ec-bg-dark', cfg.color_fondo_oscuro);
+
+      if (cfg.permitir_salon === false) {
+        const selPed = document.getElementById('pedModalidad');
+        if (selPed) {
+          selPed.value = 'REPARTO';
+          selPed.disabled = true;
+        }
+        const selCon = document.getElementById('consultaModalidad');
+        if (selCon) {
+          selCon.value = 'REPARTO';
+          selCon.disabled = true;
+        }
+      }
+    }
+
+    async function cargarConfiguracionNube() {
+      try {
+        const { data, error } = await db
+          .from('configuracion')
+          .select('*')
+          .eq('id', 1)
+          .maybeSingle();
+        if (error || !data) return null;
+        window.CONFIG_ENC = data;
+        aplicarConfiguracionEnUI(data);
+        return data;
+      } catch (_) {
+        return null;
+      }
     }
 
     async function iniciar() {
@@ -2563,7 +2654,7 @@
 
       const totEst = pedidoItems.reduce((acc, it) => acc + (it.unidSale * it.precio_unit), 0);
       const etiquetaAccion = esEdicion ? 'PEDIDO CORREGIDO / ACTUALIZADO' : 'NUEVO PEDIDO';
-      const msg = `*${EMPRESA_NOMBRE.toUpperCase()} — ${etiquetaAccion} (${etiquetaModalidad(modalidad).toUpperCase()}) — Entidad ${entidad}* (${nombreCliente})\nDir: ${dirCliente}\nCargó: ${operador}\nÍtems: ${pedidoItems.length} | Total Est.: $${totEst.toFixed(2)}`;
+      const msg = `*${(empresaNombreActual || EMPRESA_NOMBRE).toUpperCase()} — ${etiquetaAccion} (${etiquetaModalidad(modalidad).toUpperCase()}) — Entidad ${entidad}* (${nombreCliente})\nDir: ${dirCliente}\nCargó: ${operador}\nÍtems: ${pedidoItems.length} | Total Est.: $${totEst.toFixed(2)}`;
 
       const copiadoOk = await copiarTextoSeguro(msg);
       const boxWa = document.getElementById('boxWhatsappEquipo');
@@ -2977,7 +3068,7 @@
       if (!p) return;
       const m = metricasPed(p);
       const falt = (p.items || []).filter(i => num(i.faltante) > 0).map(i => `- COD ${i.cod} (${i.nombre}): falta ${i.faltante} ${i.tipo}`);
-      const msg = `*${EMPRESA_NOMBRE.toUpperCase()} (${etiquetaModalidad(p.modalidad).toUpperCase()}) — Entidad ${p.entidad}* — ${p.nombre_cliente}\nEstado: ${p.estado_admin} (Margen: ${m.marg.toFixed(2)}%)\n` +
+      const msg = `*${(empresaNombreActual || EMPRESA_NOMBRE).toUpperCase()} (${etiquetaModalidad(p.modalidad).toUpperCase()}) — Entidad ${p.entidad}* — ${p.nombre_cliente}\nEstado: ${p.estado_admin} (Margen: ${m.marg.toFixed(2)}%)\n` +
         (falt.length ? `\n*Faltantes:*\n${falt.join('\n')}` : '\nSin faltantes.');
       const ok = await copiarTextoSeguro(msg);
       alert(ok ? 'Copiado para WhatsApp.' : 'No se pudo copiar automáticamente; probá de nuevo.');
@@ -3052,7 +3143,7 @@
       const p = pedidosCache.find(x => x.id === armadorIdActual);
       if (!p) return;
       const falt = (p.items || []).filter(i => num(i.faltante) > 0).map(i => `- COD ${i.cod} (${i.nombre}): falta ${i.faltante} ${i.tipo}`);
-      const msg = `*${EMPRESA_NOMBRE.toUpperCase()} — ARMADO (${etiquetaModalidad(p.modalidad).toUpperCase()}) — Entidad ${p.entidad}* (${p.nombre_cliente})\nEstado: ${p.armado ? 'ARMADO ✅' : 'PENDIENTE ⏳'}\n` +
+      const msg = `*${(empresaNombreActual || EMPRESA_NOMBRE).toUpperCase()} — ARMADO (${etiquetaModalidad(p.modalidad).toUpperCase()}) — Entidad ${p.entidad}* (${p.nombre_cliente})\nEstado: ${p.armado ? 'ARMADO ✅' : 'PENDIENTE ⏳'}\n` +
         (falt.length ? `\n*Faltantes:*\n${falt.join('\n')}` : '\nSin faltantes.');
       const ok = await copiarTextoSeguro(msg);
       alert(ok ? 'Copiado para WhatsApp.' : 'No se pudo copiar automáticamente; probá de nuevo.');
@@ -3462,7 +3553,7 @@
         const tel = cli && cli.telefono ? ` | Tel: ${cli.telefono}` : '';
         return `${i + 1}. *${p.nombre_cliente}* (Ent. ${p.entidad})\n   ${p.direccion_cliente}${tel}`;
       });
-      const msg = `*${EMPRESA_NOMBRE.toUpperCase()} — HOJA DE RUTA (ORDENADA)*\n🚚 ${v.vehiculo}${v.chofer ? ' | Chofer: ' + v.chofer : ''}${v.zona ? ' | Zona: ' + v.zona : ''}\n📅 ${v.fecha || ''}\n🏠 Salida: ${DEPOSITO.direccion}\n\n${lineas.join('\n\n')}`;
+      const msg = `*${(empresaNombreActual || EMPRESA_NOMBRE).toUpperCase()} — HOJA DE RUTA (ORDENADA)*\n🚚 ${v.vehiculo}${v.chofer ? ' | Chofer: ' + v.chofer : ''}${v.zona ? ' | Zona: ' + v.zona : ''}\n📅 ${v.fecha || ''}\n🏠 Salida: ${DEPOSITO.direccion}\n\n${lineas.join('\n\n')}`;
       const ok = await copiarTextoSeguro(msg);
       alert(ok ? 'Hoja de ruta copiada para WhatsApp ✓' : 'No se pudo copiar automáticamente.');
     }
@@ -3485,7 +3576,7 @@
     }
 
     function obtenerLogoImpresionHtml() {
-      const logoSrc = 'logo-encaja-print.png';
+      const logoSrc = window.CONFIG_LOGO_PRINT || 'logo-encaja-print.png';
       return `
         <div class="imp-brand">
           <div class="imp-brand-logo-wrap">
@@ -3496,12 +3587,12 @@
             />
             <div class="imp-brand-meta">
               <span class="imp-brand-module">Reparto</span>
-              <span class="imp-brand-sub">${escHtml(EMPRESA_NOMBRE)}</span>
+              <span class="imp-brand-sub">${escHtml(empresaNombreActual || EMPRESA_NOMBRE)}</span>
             </div>
           </div>
           <div class="imp-brand-fallback" style="display:none;">
             <span class="imp-brand-title">EnCaja · Reparto</span>
-            <span class="imp-brand-sub">${escHtml(EMPRESA_NOMBRE)}</span>
+            <span class="imp-brand-sub">${escHtml(empresaNombreActual || EMPRESA_NOMBRE)}</span>
           </div>
         </div>
       `;
