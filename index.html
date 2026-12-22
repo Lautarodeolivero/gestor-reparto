@@ -1825,6 +1825,8 @@
     let concViajeIdActual = null;
     let rolActivo = null;
     let usuarioActivo = null;
+    let sucursalActiva = 'CLAYPOLE';
+    let sucursalesMap = new Map();
     let cargandoMaestros = false;
     let timerOcultarBarra = null;
 
@@ -2038,7 +2040,7 @@
       const msgEl = document.getElementById('msgLogin');
       const { data: perfil, error } = await db
         .from('perfiles')
-        .select('usuario, rol, activo')
+        .select('usuario, rol, activo, sucursal')
         .eq('id', user.id)
         .maybeSingle();
 
@@ -2062,7 +2064,25 @@
 
       rolActivo = perfil.rol;
       usuarioActivo = perfil.usuario;
+      sucursalActiva = String(perfil.sucursal || 'CLAYPOLE').trim().toUpperCase();
       const cfg = await cargarConfiguracionNube();
+      try {
+        const { data: sucs } = await db.from('sucursales').select('*');
+        if (sucs && sucs.length) {
+          sucursalesMap = new Map(sucs.map(s => [String(s.codigo || '').trim().toUpperCase(), s]));
+          const miSuc = sucursalesMap.get(sucursalActiva);
+          if (miSuc) {
+            if (miSuc.nombre) DEPOSITO.nombre = String(miSuc.nombre).trim();
+            if (miSuc.direccion) DEPOSITO.direccion = String(miSuc.direccion).trim();
+            if (typeof miSuc.lat === 'number' && Number.isFinite(miSuc.lat)) DEPOSITO.lat = miSuc.lat;
+            if (typeof miSuc.lng === 'number' && Number.isFinite(miSuc.lng)) DEPOSITO.lng = miSuc.lng;
+          }
+        }
+      } catch (_) {}
+      const msgGeoEl = document.getElementById('msgGeocodificar');
+      if (msgGeoEl) {
+        msgGeoEl.innerHTML = `Salida fija desde <strong>${escHtml(DEPOSITO.nombre)} (${escHtml(DEPOSITO.direccion)})</strong>. Solo se buscan coordenadas de clientes con pedidos activos y se guardan en Supabase.`;
+      }
       if (cfg && (cfg.activo === false || (cfg.vence_en && String(cfg.vence_en) < hoyLocalIso()))) {
         msgEl.className = 'hint err-txt';
         msgEl.textContent = 'El servicio está suspendido o vencido. Contactá al administrador.';
@@ -2093,13 +2113,13 @@
       [tabCarga, tabMisPedidos, tabConsulta, tabAdmin, tabArmador, tabRuteo, tabConcretados, tabMaestros].forEach(t => t.style.display = 'none');
 
       if (rolActivo === 'equipo') {
-        badge.textContent = `${perfil.usuario} · Equipo`;
+        badge.textContent = `${perfil.usuario} · Equipo · ${sucursalActiva}`;
         tabCarga.style.display = 'inline-block';
         tabMisPedidos.style.display = 'inline-block';
         tabConsulta.style.display = 'inline-block';
         showTab('carga', tabCarga);
       } else if (rolActivo === 'armador') {
-        badge.textContent = `${perfil.usuario} · Armador`;
+        badge.textContent = `${perfil.usuario} · Armador · ${sucursalActiva}`;
         tabArmador.style.display = 'inline-block';
         tabRuteo.style.display = 'inline-block';
         tabConcretados.style.display = 'inline-block';
@@ -2187,6 +2207,7 @@
       ocultarBarraCarga();
       rolActivo = null;
       usuarioActivo = null;
+      sucursalActiva = 'CLAYPOLE';
       pedidoEditandoId = null;
       pedidoPadreSeleccionado = null;
       vendIdActual = null;
@@ -3129,7 +3150,8 @@
         const payloadNuevo = {
           id, hora, entidad, nombre_cliente: nombreCliente, direccion_cliente: dirCliente,
           operador, modalidad, estado_admin: 'PENDIENTE', armado: false,
-          pedido_padre_id: esAgregado ? pedidoPadreSeleccionado : null
+          pedido_padre_id: esAgregado ? pedidoPadreSeleccionado : null,
+          sucursal: sucursalActiva
         };
         const { error: e1 } = await db.from('pedidos').insert(payloadNuevo);
         if (e1) return alert('Error guardando pedido: ' + e1.message);
@@ -3643,6 +3665,7 @@
       const falt = document.getElementById('armFiltroFaltantes').value;
 
       const aprobados = pedidosCache.filter(p => {
+        if (rolActivo !== 'admin' && String(p.sucursal || 'CLAYPOLE').trim().toUpperCase() !== sucursalActiva) return false;
         if (p.estado_admin !== 'APROBADO') return false;
         if (!cumpleFiltroComun(p, desde, hasta, cli, falt, mod)) return false;
         if (filtro === 'ARMADOS') return !!p.armado;
@@ -3787,7 +3810,10 @@
     }
 
     function obtenerPedidosAprobadosParaRuteo() {
-      return pedidosCache.filter(p => p.estado_admin === 'APROBADO' && !viajeEsConcretado(p.viaje_id));
+      return pedidosCache.filter(p => {
+        if (rolActivo !== 'admin' && String(p.sucursal || 'CLAYPOLE').trim().toUpperCase() !== sucursalActiva) return false;
+        return p.estado_admin === 'APROBADO' && !viajeEsConcretado(p.viaje_id);
+      });
     }
 
     function agruparParadasPorViaje(viajeId) {
@@ -4157,6 +4183,11 @@
 
       return viajesCache.filter(v => {
         if (String(v.estado || '').toUpperCase() !== 'CONCRETADO') return false;
+        if (rolActivo !== 'admin') {
+          const pedsViaje = pedidosCache.filter(p => p.viaje_id === v.id);
+          const tieneDeMiSuc = pedsViaje.some(p => String(p.sucursal || 'CLAYPOLE').trim().toUpperCase() === sucursalActiva);
+          if (!tieneDeMiSuc) return false;
+        }
         const f = v.fecha || fechaLocalIso(v.creado_en);
         if (desde && (!f || f < desde)) return false;
         if (hasta && (!f || f > hasta)) return false;
