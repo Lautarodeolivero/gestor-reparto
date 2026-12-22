@@ -940,6 +940,58 @@
       margin-top: 6px;
     }
 
+    .badge-mini {
+      display: inline-block;
+      font-family: var(--font-mono);
+      font-size: 0.69rem;
+      font-weight: 600;
+      padding: 1px 5px;
+      border-radius: 4px;
+      margin-top: 3px;
+      margin-right: 3px;
+      border: 1px solid transparent;
+      white-space: nowrap;
+    }
+    .badge-mini.desc {
+      background: var(--ec-salon-bg);
+      color: var(--ec-salon);
+      border-color: var(--ec-salon-border);
+    }
+    .badge-mini.rec {
+      background: var(--ec-warn-bg);
+      color: var(--ec-warn);
+      border-color: var(--ec-warn-border);
+    }
+    .badge-mini.neutral {
+      background: var(--ec-canvas);
+      color: var(--ec-text-muted);
+      border-color: var(--ec-border-strong);
+    }
+    .badge-mini.mg-ok {
+      background: var(--ec-ok-bg);
+      color: var(--ec-green-dark);
+      border-color: var(--ec-ok-border);
+    }
+    .badge-mini.mg-bad {
+      background: var(--ec-bad-bg);
+      color: var(--ec-bad);
+      border-color: var(--ec-bad-border);
+    }
+    .veh-inputs-row {
+      display: grid;
+      grid-template-columns: 1fr 1fr auto;
+      gap: 6px;
+      align-items: end;
+      margin: 8px 0;
+    }
+    .veh-inputs-row input {
+      padding: 6px 8px;
+      font-size: 0.82rem;
+    }
+    @media (max-width: 520px) {
+      .veh-inputs-row { grid-template-columns: 1fr; }
+    }
+
     .demo-ribbon {
       background: #14532d;
       color: #dcfce7;
@@ -1277,6 +1329,9 @@
             <button type="button" class="btn-secondary" onclick="limpiarFiltrosConsulta()">Limpiar</button>
           </div>
         </div>
+        <div id="consultaAdminHint" class="hint" style="display:none; margin-top:8px;">
+          Vista Administrador: incluye <strong>Costo c/IVA</strong>, <strong>% dto</strong> respecto a Precio Lista y <strong>Mg</strong> (margen sobre venta; en rojo si queda por debajo del Margen Mínimo).
+        </div>
       </div>
 
       <div class="table-wrap">
@@ -1286,11 +1341,12 @@
               <th>COD</th>
               <th>NOMBRE</th>
               <th>UXB</th>
+              <th id="thConsultaCosto" style="display:none;">Costo c/IVA</th>
               <th id="thConsultaLista">Precio Lista (Reparto)</th>
               <th>Escala 2</th>
               <th>Escala 3</th>
               <th>Precio Especial</th>
-              <th>Acción</th>
+              <th id="thConsultaAccion">Acción</th>
             </tr>
           </thead>
           <tbody id="tablaConsultaPrecios"></tbody>
@@ -1542,25 +1598,11 @@
           </div>
         </div>
 
-        <!-- DERECHA: VIAJES / CAMIONES -->
+        <!-- DERECHA: FLOTA FIJA DE VEHÍCULOS -->
         <div>
-          <div class="viaje-crear-box">
-            <h3 style="margin:0 0 8px;">+ Crear nuevo viaje / camioneta</h3>
-            <div class="grid" style="margin-bottom:8px; gap:8px;">
-              <div>
-                <label>Vehículo *</label>
-                <input id="viajeVehiculo" type="text" placeholder="Ej: Camioneta 1 / Mercedes 913" />
-              </div>
-              <div>
-                <label>Chofer</label>
-                <input id="viajeChofer" type="text" placeholder="Ej: Pablo" />
-              </div>
-              <div>
-                <label>Zona</label>
-                <input id="viajeZona" type="text" placeholder="Ej: Quilmes / Solano" />
-              </div>
-            </div>
-            <button type="button" class="btn-primary" style="width:100%;" onclick="crearViaje()">➕ Crear viaje</button>
+          <div class="viaje-crear-box" style="padding:10px 14px; margin-bottom:10px;">
+            <h3 style="margin:0 0 2px;">Flota fija del reparto</h3>
+            <p class="hint" style="margin:0;">Vehículos fijos: <strong>MASTER · 913 · 1114 · 1518</strong>. Cargá chofer y zona en cada uno y asigná pedidos desde la izquierda.</p>
           </div>
 
           <div id="listaViajesRuteo"></div>
@@ -1582,7 +1624,7 @@
           </div>
           <div>
             <label>Vehículo / Chofer / Zona</label>
-            <input id="concFiltroVehiculo" type="text" placeholder="Ej: Kangoo, Pablo, Quilmes" oninput="renderConcretados()" />
+            <input id="concFiltroVehiculo" type="text" placeholder="Ej: MASTER, 913, Pablo, Quilmes" oninput="renderConcretados()" />
           </div>
           <div>
             <label>Cliente (ENTIDAD o NOMBRE)</label>
@@ -1738,6 +1780,13 @@
     const EMPRESA_NOMBRE = 'Maxi Ofertas';
     const FACTOR_RECARGO_REPARTO = 1.05;
     const COLORES_VIAJE = ['#15803d', '#1d4ed8', '#b45309', '#b91c1c', '#6d28d9', '#0e7490', '#be185d', '#3f6212'];
+    const VEHICULOS_FIJOS = ['MASTER', '913', '1114', '1518'];
+    const COLORES_VEHICULO_FIJO = {
+      'MASTER': '#15803d',
+      '913': '#1d4ed8',
+      '1114': '#b45309',
+      '1518': '#b91c1c'
+    };
 
     // DEPÓSITO FIJO — MaxiOfertas Claypole
     let empresaNombreActual = EMPRESA_NOMBRE;
@@ -1767,6 +1816,7 @@
     let pedidoItems = [];
     let pedidosCache = [];
     let viajesCache = [];
+    let borradorVehiculos = {};
     let pedidoEditandoId = null;
     let pedidoPadreSeleccionado = null;
     let vendIdActual = null;
@@ -2145,6 +2195,7 @@
       concViajeIdActual = null;
       pedidosCache = [];
       viajesCache = [];
+      borradorVehiculos = {};
       document.querySelectorAll('.panel').forEach(p => p.classList.remove('active'));
       document.getElementById('barraTabs').style.display = 'none';
       document.getElementById('btnCambiarClave').style.display = 'none';
@@ -2428,11 +2479,44 @@
       renderConsultaPrecios();
     }
 
+    function badgeDescuentoConsulta(precio, pLista) {
+      if (!(pLista > 0) || !(precio > 0)) return '';
+      const dto = ((pLista - precio) / pLista) * 100;
+      if (Math.abs(dto) < 0.05) {
+        return '<span class="badge-mini neutral">0.0% dto</span>';
+      }
+      if (dto > 0) {
+        return `<span class="badge-mini desc">-${dto.toFixed(1)}% dto</span>`;
+      }
+      return `<span class="badge-mini rec">+${Math.abs(dto).toFixed(1)}%</span>`;
+    }
+
+    function badgeMargenConsulta(precio, costo, margMin) {
+      if (!(precio > 0) || !(costo > 0)) return '';
+      const mg = ((precio - costo) / precio) * 100;
+      const cls = mg >= margMin ? 'mg-ok' : 'mg-bad';
+      return `<span class="badge-mini ${cls}">Mg ${mg.toFixed(1)}%</span>`;
+    }
+
     function renderConsultaPrecios() {
       const tbody = document.getElementById('tablaConsultaPrecios');
       const countEl = document.getElementById('consultaCountBadge');
+      const thCosto = document.getElementById('thConsultaCosto');
       const thLista = document.getElementById('thConsultaLista');
+      const thAccion = document.getElementById('thConsultaAccion');
+      const hintAdmin = document.getElementById('consultaAdminHint');
       if (!tbody) return;
+
+      const esAdmin = rolActivo === 'admin';
+      const puedeCargar = rolActivo === 'equipo';
+      const margMinEl = document.getElementById('margenMin');
+      const margMin = margMinEl && margMinEl.value !== '' ? num(margMinEl.value) : margenMinimoDefaultActual;
+
+      if (thCosto) thCosto.style.display = esAdmin ? '' : 'none';
+      if (thAccion) thAccion.style.display = puedeCargar ? '' : 'none';
+      if (hintAdmin) hintAdmin.style.display = esAdmin ? 'block' : 'none';
+
+      const totalCols = 6 + (esAdmin ? 1 : 0) + (puedeCargar ? 1 : 0);
 
       const modalidad = normModalidad(document.getElementById('consultaModalidad')?.value);
       const esSalon = modalidad === 'SALON';
@@ -2453,7 +2537,7 @@
       if (countEl) countEl.textContent = `${filtrados.length.toLocaleString('es-AR')} art.`;
 
       if (cargandoMaestros && !articulosLista.length) {
-        tbody.innerHTML = '<tr><td colspan="8" style="text-align:center; color:#b45309;">⏳ Cargando artículos desde Supabase...</td></tr>';
+        tbody.innerHTML = `<tr><td colspan="${totalCols}" style="text-align:center; color:#b45309;">⏳ Cargando artículos desde Supabase...</td></tr>`;
         return;
       }
 
@@ -2461,46 +2545,64 @@
       const mostrados = filtrados.slice(0, limite);
 
       if (!mostrados.length) {
-        tbody.innerHTML = '<tr><td colspan="8" style="text-align:center; color:#71717a;">No hay artículos que coincidan con la búsqueda.</td></tr>';
+        tbody.innerHTML = `<tr><td colspan="${totalCols}" style="text-align:center; color:#71717a;">No hay artículos que coincidan con la búsqueda.</td></tr>`;
         return;
       }
 
-      const puedeCargar = rolActivo === 'equipo';
-
       tbody.innerHTML = mostrados.map(a => {
+        const costo = num(a.costo_iva);
         const pLista = precioSegunModalidad(a.precio_uni, modalidad);
-        const esc2 = (num(a.cant2) > 0 && num(a.precio2) > 0)
-          ? `<strong>$${fmtPesos(precioSegunModalidad(a.precio2, modalidad))}</strong> <span class="hint">(${num(a.cant2)}+ u.)</span>`
-          : '<span style="color:#a1a1aa;">—</span>';
-        const esc3 = (num(a.cant3) > 0 && num(a.precio3) > 0)
-          ? `<strong>$${fmtPesos(precioSegunModalidad(a.precio3, modalidad))}</strong> <span class="hint">(${num(a.cant3)}+ u.)</span>`
-          : '<span style="color:#a1a1aa;">—</span>';
+        const tdCosto = esAdmin
+          ? `<td class="mono">${costo > 0 ? '$' + fmtPesos(costo) : '<span style="color:#a1a1aa;">—</span>'}</td>`
+          : '';
+        const mgListaHtml = esAdmin ? `<br/>${badgeMargenConsulta(pLista, costo, margMin)}` : '';
+
+        let esc2 = '<span style="color:#a1a1aa;">—</span>';
+        if (num(a.cant2) > 0 && num(a.precio2) > 0) {
+          const p2 = precioSegunModalidad(a.precio2, modalidad);
+          const extra2 = esAdmin ? `<br/>${badgeDescuentoConsulta(p2, pLista)}${badgeMargenConsulta(p2, costo, margMin)}` : '';
+          esc2 = `<strong>$${fmtPesos(p2)}</strong> <span class="hint">(${num(a.cant2)}+ u.)</span>${extra2}`;
+        }
+
+        let esc3 = '<span style="color:#a1a1aa;">—</span>';
+        if (num(a.cant3) > 0 && num(a.precio3) > 0) {
+          const p3 = precioSegunModalidad(a.precio3, modalidad);
+          const extra3 = esAdmin ? `<br/>${badgeDescuentoConsulta(p3, pLista)}${badgeMargenConsulta(p3, costo, margMin)}` : '';
+          esc3 = `<strong>$${fmtPesos(p3)}</strong> <span class="hint">(${num(a.cant3)}+ u.)</span>${extra3}`;
+        }
 
         let espHtml = '<span style="color:#a1a1aa;">—</span>';
         if (a.precio_editable && num(a.precio_manual_piso) > 0) {
           const modEsp = normModalidadEspecial(a.modalidad_precio_especial);
           const etiqEsp = etiquetaModalidadEspecial(modEsp);
-          espHtml = aplicaEspecialEnModalidad(modEsp, modalidad)
-            ? `<span class="badge ok">⭐ $${fmtPesos(a.precio_manual_piso)} (${num(a.cant_min_precio_manual)}+ u.) · ${etiqEsp}</span>`
-            : `<span class="badge warn" title="El precio especial aplica únicamente en ${etiqEsp}">${etiqEsp}</span>`;
+          const pEsp = num(a.precio_manual_piso);
+          if (aplicaEspecialEnModalidad(modEsp, modalidad)) {
+            const extraEsp = esAdmin ? `<br/>${badgeDescuentoConsulta(pEsp, pLista)}${badgeMargenConsulta(pEsp, costo, margMin)}` : '';
+            espHtml = `<span class="badge ok">⭐ $${fmtPesos(pEsp)} (${num(a.cant_min_precio_manual)}+ u.) · ${etiqEsp}</span>${extraEsp}`;
+          } else {
+            espHtml = esAdmin
+              ? `<span class="badge warn" title="El precio especial aplica únicamente en ${etiqEsp}">$${fmtPesos(pEsp)} (${num(a.cant_min_precio_manual)}+ u.) · ${etiqEsp}</span><br/>${badgeMargenConsulta(pEsp, costo, margMin)}`
+              : `<span class="badge warn" title="El precio especial aplica únicamente en ${etiqEsp}">${etiqEsp}</span>`;
+          }
         }
 
-        const btnAccion = puedeCargar
-          ? `<button type="button" class="btn-primary" style="padding:4px 9px; font-size:0.78rem;" onclick="llevarArticuloAPedido('${escHtml(a.cod)}')">+ Pedido</button>`
-          : '<span style="color:#a1a1aa;">—</span>';
+        const tdAccion = puedeCargar
+          ? `<td><button type="button" class="btn-primary" style="padding:4px 9px; font-size:0.78rem;" onclick="llevarArticuloAPedido('${escHtml(a.cod)}')">+ Pedido</button></td>`
+          : '';
 
         return `<tr>
           <td class="mono">${escHtml(a.cod)}</td>
           <td>${escHtml(a.nombre)}</td>
           <td class="mono">${Math.max(1, num(a.uxb) || 1)}</td>
-          <td class="mono">$${fmtPesos(pLista)}</td>
+          ${tdCosto}
+          <td class="mono">$${fmtPesos(pLista)}${mgListaHtml}</td>
           <td class="mono">${esc2}</td>
           <td class="mono">${esc3}</td>
           <td>${espHtml}</td>
-          <td>${btnAccion}</td>
+          ${tdAccion}
         </tr>`;
       }).join('') + (filtrados.length > limite
-        ? `<tr><td colspan="8" style="text-align:center; color:#71717a;">Mostrando ${limite} de ${filtrados.length.toLocaleString('es-AR')} resultados. Refiná la búsqueda para ver más.</td></tr>`
+        ? `<tr><td colspan="${totalCols}" style="text-align:center; color:#71717a;">Mostrando ${limite} de ${filtrados.length.toLocaleString('es-AR')} resultados. Refiná la búsqueda para ver más.</td></tr>`
         : '');
     }
 
@@ -3605,9 +3707,23 @@
     }
 
     // ==================== RUTEO Y ZONIFICACIÓN ====================
+    function normVehiculo(v) {
+      return String(v || '').trim().toUpperCase();
+    }
+
+    function colorVehiculoFijo(nombreVehiculo) {
+      const key = normVehiculo(nombreVehiculo);
+      return COLORES_VEHICULO_FIJO[key] || null;
+    }
+
     function colorViaje(viajeId) {
       if (!viajeId) return '#71717a';
-      const idx = viajesCache.findIndex(v => v.id === viajeId);
+      const v = viajesCache.find(x => x.id === viajeId);
+      if (v) {
+        const fijo = colorVehiculoFijo(v.vehiculo);
+        if (fijo) return fijo;
+      }
+      const idx = viajesCache.findIndex(x => x.id === viajeId);
       if (idx < 0) return '#71717a';
       return COLORES_VIAJE[idx % COLORES_VIAJE.length];
     }
@@ -3734,8 +3850,22 @@
         .join('') || '<span class="hint">Todos los pedidos aprobados ya están asignados a un viaje.</span>';
 
       const destActual = selDest.value;
-      selDest.innerHTML = '<option value="">— Elegir viaje / camión destino —</option>' +
-        viajesDelDia.map(v => `<option value="${escHtml(v.id)}" ${v.id === destActual ? 'selected' : ''}>🚚 ${escHtml(v.vehiculo)}${v.chofer ? ' · ' + escHtml(v.chofer) : ''}${v.zona ? ' (' + escHtml(v.zona) + ')' : ''}</option>`).join('');
+      const opcionesFijas = VEHICULOS_FIJOS.map(nombreVeh => {
+        const vAct = viajesDelDia.find(v => normVehiculo(v.vehiculo) === nombreVeh);
+        const val = vAct ? vAct.id : `__FIJO__:${nombreVeh}`;
+        const extra = vAct
+          ? `${vAct.chofer ? ' · ' + vAct.chofer : ''}${vAct.zona ? ' (' + vAct.zona + ')' : ''}`
+          : ' (sin chofer/zona)';
+        return `<option value="${escHtml(val)}" ${val === destActual ? 'selected' : ''}>🚚 ${escHtml(nombreVeh)}${escHtml(extra)}</option>`;
+      });
+      const idsUsadosFijos = new Set(
+        VEHICULOS_FIJOS.map(n => viajesDelDia.find(v => normVehiculo(v.vehiculo) === n)?.id).filter(Boolean)
+      );
+      const viajesExtra = viajesDelDia.filter(v => !idsUsadosFijos.has(v.id));
+      const opcionesExtra = viajesExtra.map(v =>
+        `<option value="${escHtml(v.id)}" ${v.id === destActual ? 'selected' : ''}>🚚 ${escHtml(v.vehiculo)}${v.chofer ? ' · ' + escHtml(v.chofer) : ''}${v.zona ? ' (' + escHtml(v.zona) + ')' : ''}</option>`
+      );
+      selDest.innerHTML = '<option value="">— Elegir vehículo destino —</option>' + opcionesFijas.concat(opcionesExtra).join('');
 
       const filtroAsig = document.getElementById('rutFiltroAsignacion').value;
       const filtrados = aprobadosMostrables.filter(p => {
@@ -3772,11 +3902,12 @@
         </tr>`;
       }).join('') : '<tr><td colspan="6" style="text-align:center; color:#71717a;">No hay pedidos para mostrar.</td></tr>';
 
-      listaViajesEl.innerHTML = viajesDelDia.length ? viajesDelDia.map(v => {
+      const renderTarjetaViajeExtra = v => {
         const col = colorViaje(v.id);
         const paradas = agruparParadasPorViaje(v.id);
         const totVenta = paradas.reduce((acc, par) => acc + par.venta, 0);
         const totUnid = paradas.reduce((acc, par) => acc + par.unidTotal, 0);
+        const vKey = v.id.replace(/[^a-zA-Z0-9_-]/g, '_');
 
         const paradasHtml = paradas.length ? paradas.map((par, i) => `
           <div class="viaje-parada">
@@ -3794,10 +3925,20 @@
             <div>
               <span class="color-dot" style="background:${col};"></span>
               <strong>${escHtml(v.vehiculo)}</strong>
-              ${v.chofer ? `<span class="hint">· Chofer: ${escHtml(v.chofer)}</span>` : ''}
               ${v.zona ? `<span class="badge pend" style="margin-left:4px;">${escHtml(v.zona)}</span>` : ''}
             </div>
-            <button type="button" class="btn-danger" style="padding:3px 8px; font-size:0.74rem;" onclick="borrarViaje('${escHtml(v.id)}')">🗑️</button>
+            <button type="button" class="btn-danger" style="padding:3px 8px; font-size:0.74rem;" onclick="borrarViaje('${escHtml(v.id)}')" title="Borrar viaje">🗑️</button>
+          </div>
+          <div class="veh-inputs-row">
+            <div>
+              <label>Chofer</label>
+              <input id="cho_${vKey}" type="text" value="${escHtml(v.chofer || '')}" placeholder="Ej: Pablo" />
+            </div>
+            <div>
+              <label>Zona</label>
+              <input id="zon_${vKey}" type="text" value="${escHtml(v.zona || '')}" placeholder="Ej: Quilmes / Solano" />
+            </div>
+            <button type="button" class="btn-dark" style="padding:6px 10px; font-size:0.78rem;" onclick="actualizarChoferZonaViaje('${escHtml(v.id)}', '${vKey}')">💾 Guardar</button>
           </div>
           <div class="hint" style="margin-bottom:6px;">
             <strong>${paradas.length}</strong> paradas · <strong>${totUnid}</strong> unid. · <strong>$${fmtPesos(totVenta)}</strong>
@@ -3810,7 +3951,74 @@
             ${paradas.length ? `<button type="button" class="btn-primary" style="padding:5px 9px; font-size:0.78rem;" onclick="marcarViajeConcretado('${escHtml(v.id)}')">✅ Concretar viaje</button>` : ''}
           </div>
         </div>`;
-      }).join('') : '<div class="hint">No hay viajes activos para esta fecha. Creá una camioneta arriba o revisá la pestaña "✅ Concretados".</div>';
+      };
+
+      const cardsFijasHtml = VEHICULOS_FIJOS.map(nombreVeh => {
+        const v = viajesDelDia.find(x => normVehiculo(x.vehiculo) === nombreVeh) || null;
+        const col = colorVehiculoFijo(nombreVeh) || '#15803d';
+        const keySafe = nombreVeh.replace(/[^a-zA-Z0-9_-]/g, '_');
+        const draftKey = `${fechaSel}__${nombreVeh}`;
+        const draft = borradorVehiculos[draftKey] || {};
+        const choVal = v ? (draft.chofer !== undefined ? draft.chofer : (v.chofer || '')) : (draft.chofer || '');
+        const zonVal = v ? (draft.zona !== undefined ? draft.zona : (v.zona || '')) : (draft.zona || '');
+
+        const paradas = v ? agruparParadasPorViaje(v.id) : [];
+        const totVenta = paradas.reduce((acc, par) => acc + par.venta, 0);
+        const totUnid = paradas.reduce((acc, par) => acc + par.unidTotal, 0);
+
+        const paradasHtml = v
+          ? (paradas.length ? paradas.map((par, i) => `
+              <div class="viaje-parada">
+                <div>
+                  <strong>${i + 1}°.</strong> <strong>${escHtml(par.entidad)}</strong> ${escHtml(par.nombre_cliente)}
+                  ${par.hijos.length > 0 ? `<span class="badge agreg" style="margin-left:4px;">incl. ${par.hijos.length} agreg.</span>` : ''}
+                  <span class="hint" style="display:block; margin:0;">${escHtml(par.direccion_cliente)} · ${par.unidTotal} u. · $${fmtPesos(par.venta)}</span>
+                </div>
+                <button type="button" class="btn-danger" style="padding:2px 7px; font-size:0.75rem;" onclick="quitarPedidoDeViaje('${escHtml(par.principal.id)}')" title="Quitar del viaje">✕</button>
+              </div>
+            `).join('') : '<div class="hint">Sin paradas todavía. Seleccioná pedidos a la izquierda y asignalos a <strong>' + escHtml(nombreVeh) + '</strong>.</div>')
+          : '<div class="hint">Disponible. Cargá chofer/zona y tocá Guardar, o asignale pedidos directamente desde la izquierda.</div>';
+
+        const estadoBadge = v
+          ? (paradas.length ? `<span class="badge ok">${paradas.length} parada${paradas.length === 1 ? '' : 's'}</span>` : '<span class="badge warn">Activo sin paradas</span>')
+          : '<span class="badge pend">Disponible</span>';
+
+        const botonesViaje = v ? `
+          <div style="display:flex; gap:6px; flex-wrap:wrap; margin-top:10px;">
+            <button type="button" class="btn-outline" style="padding:5px 9px; font-size:0.78rem;" onclick="imprimirHojaRuta('${escHtml(v.id)}')">🖨️ Hoja de Ruta</button>
+            <button type="button" class="btn-success" style="padding:5px 9px; font-size:0.78rem;" onclick="copiarRutaWhatsapp('${escHtml(v.id)}')">📋 WhatsApp</button>
+            <button type="button" class="btn-dark" style="padding:5px 9px; font-size:0.78rem;" onclick="abrirGoogleMapsViaje('${escHtml(v.id)}')">🗺️ Google Maps</button>
+            ${paradas.length ? `<button type="button" class="btn-primary" style="padding:5px 9px; font-size:0.78rem;" onclick="marcarViajeConcretado('${escHtml(v.id)}')">✅ Concretar viaje</button>` : ''}
+          </div>` : '';
+
+        return `<div class="viaje-card" style="border-left-color:${col};">
+          <div class="viaje-head">
+            <div>
+              <span class="color-dot" style="background:${col};"></span>
+              <strong style="font-size:0.96rem;">${escHtml(nombreVeh)}</strong>
+              ${estadoBadge}
+            </div>
+            ${v ? `<button type="button" class="btn-danger" style="padding:3px 8px; font-size:0.74rem;" onclick="borrarViaje('${escHtml(v.id)}')" title="Vaciar y quitar viaje activo">🗑️</button>` : ''}
+          </div>
+          <div class="veh-inputs-row">
+            <div>
+              <label>Chofer</label>
+              <input id="fijoCho_${keySafe}" type="text" value="${escHtml(choVal)}" placeholder="Ej: Pablo" oninput="guardarBorradorVehiculo('${escHtml(nombreVeh)}', 'chofer', this.value)" />
+            </div>
+            <div>
+              <label>Zona</label>
+              <input id="fijoZon_${keySafe}" type="text" value="${escHtml(zonVal)}" placeholder="Ej: Quilmes / Solano" oninput="guardarBorradorVehiculo('${escHtml(nombreVeh)}', 'zona', this.value)" />
+            </div>
+            <button type="button" class="btn-dark" style="padding:6px 10px; font-size:0.78rem;" onclick="guardarDatosVehiculoFijo('${escHtml(nombreVeh)}', '${v ? escHtml(v.id) : ''}')">💾 Guardar</button>
+          </div>
+          ${v ? `<div class="hint" style="margin-bottom:6px;"><strong>${paradas.length}</strong> paradas · <strong>${totUnid}</strong> unid. · <strong>$${fmtPesos(totVenta)}</strong></div>` : ''}
+          ${paradasHtml}
+          ${botonesViaje}
+        </div>`;
+      }).join('');
+
+      const cardsExtraHtml = viajesExtra.map(renderTarjetaViajeExtra).join('');
+      listaViajesEl.innerHTML = cardsFijasHtml + cardsExtraHtml;
 
       actualizarMarkersMapa();
     }
@@ -3826,29 +4034,63 @@
       if (all) all.checked = !!checked;
     }
 
-    async function crearViaje() {
-      const vehiculo = String(document.getElementById('viajeVehiculo').value || '').trim();
-      if (!vehiculo) return alert('Ingresá el nombre del vehículo (ej: Camioneta 1).');
-      const chofer = String(document.getElementById('viajeChofer').value || '').trim();
-      const zona = String(document.getElementById('viajeZona').value || '').trim();
-      const fecha = document.getElementById('rutFecha').value || hoyLocalIso();
+    function guardarBorradorVehiculo(nombreVeh, campo, valor) {
+      const fecha = document.getElementById('rutFecha')?.value || hoyLocalIso();
+      const draftKey = `${fecha}__${nombreVeh}`;
+      if (!borradorVehiculos[draftKey]) borradorVehiculos[draftKey] = {};
+      borradorVehiculos[draftKey][campo] = valor;
+    }
+
+    async function guardarDatosVehiculoFijo(nombreVeh, viajeIdExistente) {
+      const keySafe = nombreVeh.replace(/[^a-zA-Z0-9_-]/g, '_');
+      const chofer = String(document.getElementById(`fijoCho_${keySafe}`)?.value || '').trim();
+      const zona = String(document.getElementById(`fijoZon_${keySafe}`)?.value || '').trim();
+      const fecha = document.getElementById('rutFecha')?.value || hoyLocalIso();
+
+      if (viajeIdExistente) {
+        const { error } = await db.from('viajes').update({ chofer, zona }).eq('id', viajeIdExistente);
+        if (error) return alert('Error actualizando chofer/zona: ' + error.message);
+        delete borradorVehiculos[`${fecha}__${nombreVeh}`];
+        await cargarViajesDesdeNube();
+        return;
+      }
+
       const id = 'VIA-' + Date.now();
-
-      const { error } = await db.from('viajes').insert({ id, fecha, vehiculo, chofer, zona, estado: 'ABIERTO' });
-      if (error) return alert('Error creando viaje: ' + error.message);
-
-      document.getElementById('viajeVehiculo').value = '';
-      document.getElementById('viajeChofer').value = '';
-      document.getElementById('viajeZona').value = '';
+      const { error } = await db.from('viajes').insert({ id, fecha, vehiculo: nombreVeh, chofer, zona, estado: 'ABIERTO' });
+      if (error) return alert('Error habilitando vehículo: ' + error.message);
+      delete borradorVehiculos[`${fecha}__${nombreVeh}`];
       await cargarViajesDesdeNube();
-      document.getElementById('rutViajeDestino').value = id;
+      const selDest = document.getElementById('rutViajeDestino');
+      if (selDest) selDest.value = id;
+    }
+
+    async function actualizarChoferZonaViaje(viajeId, keySafe) {
+      const chofer = String(document.getElementById(`cho_${keySafe}`)?.value || '').trim();
+      const zona = String(document.getElementById(`zon_${keySafe}`)?.value || '').trim();
+      const { error } = await db.from('viajes').update({ chofer, zona }).eq('id', viajeId);
+      if (error) return alert('Error actualizando chofer/zona: ' + error.message);
+      await cargarViajesDesdeNube();
     }
 
     async function asignarSeleccionadosAViaje() {
-      const viajeId = document.getElementById('rutViajeDestino').value;
-      if (!viajeId) return alert('Elegí primero un viaje / camión destino.');
+      let viajeId = document.getElementById('rutViajeDestino').value;
+      if (!viajeId) return alert('Elegí primero un vehículo destino (MASTER, 913, 1114 o 1518).');
       const idsSel = Array.from(document.querySelectorAll('.chk-rut-ped:checked')).map(c => c.value);
       if (!idsSel.length) return alert('Seleccioná al menos un pedido con los casilleros.');
+
+      if (viajeId.startsWith('__FIJO__:')) {
+        const nombreVeh = viajeId.slice('__FIJO__:'.length);
+        const keySafe = nombreVeh.replace(/[^a-zA-Z0-9_-]/g, '_');
+        const chofer = String(document.getElementById(`fijoCho_${keySafe}`)?.value || '').trim();
+        const zona = String(document.getElementById(`fijoZon_${keySafe}`)?.value || '').trim();
+        const fecha = document.getElementById('rutFecha')?.value || hoyLocalIso();
+        const newId = 'VIA-' + Date.now();
+        const { error: eViaje } = await db.from('viajes').insert({ id: newId, fecha, vehiculo: nombreVeh, chofer, zona, estado: 'ABIERTO' });
+        if (eViaje) return alert('Error creando viaje para ' + nombreVeh + ': ' + eViaje.message);
+        delete borradorVehiculos[`${fecha}__${nombreVeh}`];
+        viajeId = newId;
+        await cargarViajesDesdeNube();
+      }
 
       const idsSet = new Set(idsSel);
       obtenerPedidosAprobadosParaRuteo().forEach(p => {
@@ -3863,6 +4105,8 @@
       const all = document.getElementById('chkRutAll');
       if (all) all.checked = false;
       await cargarPedidosDesdeNube();
+      const selDest = document.getElementById('rutViajeDestino');
+      if (selDest) selDest.value = viajeId;
     }
 
     async function quitarPedidoDeViaje(pedidoId) {
@@ -4051,7 +4295,7 @@
     }
 
     async function borrarViaje(viajeId) {
-      if (!confirm('¿Borrar este viaje? Los pedidos volverán a quedar sin asignar.')) return;
+      if (!confirm('¿Vaciar y quitar este viaje activo? Los pedidos volverán a quedar sin asignar.')) return;
       await db.from('pedidos').update({ viaje_id: null }).eq('viaje_id', viajeId);
       await db.from('viajes').delete().eq('id', viajeId);
       await recargarRuteo();
