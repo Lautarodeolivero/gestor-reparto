@@ -893,6 +893,53 @@
       }
     }
 
+    .agregado-banner {
+      display: none;
+      background: var(--ec-ok-bg);
+      border: 1px solid var(--ec-ok-border);
+      border-left: 4px solid var(--ec-green-dark);
+      color: var(--ec-green-dark);
+      border-radius: 8px;
+      padding: 10px 14px;
+      margin-bottom: 14px;
+      align-items: center;
+      justify-content: space-between;
+      flex-wrap: wrap;
+      gap: 10px;
+      font-size: 0.85rem;
+      font-weight: 500;
+    }
+    .agregado-banner.show { display: flex; }
+    .agregado-banner select {
+      width: auto;
+      min-width: 260px;
+      flex: 1 1 260px;
+      padding: 6px 9px;
+      font-size: 0.83rem;
+      font-weight: 600;
+    }
+    .badge.agreg {
+      background: #f3e8ff;
+      color: #6d28d9;
+      border-color: #d8b4fe;
+    }
+    .consol-box {
+      background: var(--ec-ok-bg);
+      border: 1px solid var(--ec-ok-border);
+      border-left: 4px solid var(--ec-green-dark);
+      border-radius: 8px;
+      padding: 10px 14px;
+      margin: 10px 0;
+      font-size: 0.84rem;
+      line-height: 1.5;
+    }
+    .consol-links {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 6px;
+      margin-top: 6px;
+    }
+
     .demo-ribbon {
       background: #14532d;
       color: #dcfce7;
@@ -993,6 +1040,7 @@
       <button id="tabBtnAdmin" class="tab" onclick="showTab('admin', this)">2. Administrador (Rentabilidad)</button>
       <button id="tabBtnArmador" class="tab" onclick="showTab('armador', this)">3. Armador (Aprobados)</button>
       <button id="tabBtnRuteo" class="tab" onclick="showTab('ruteo', this)">🗺️ Ruteo</button>
+      <button id="tabBtnConcretados" class="tab" onclick="showTab('concretados', this)">✅ Concretados</button>
       <button id="tabBtnMaestros" class="tab" onclick="showTab('maestros', this)">4. Clientes y Precios (.xlsx)</button>
     </div>
 
@@ -1005,8 +1053,18 @@
     <!-- 1. EQUIPO -->
     <div id="carga" class="panel">
       <div id="bannerEdicionPedido" class="edit-banner">
-        <span id="txtBannerEdicion">⚠️ Estás editando un pedido devuelto para analizar. Agregá o quitá artículos y volvé a enviarlo.</span>
+        <span id="txtBannerEdicion">⚠️ Estás editando un pedido. Agregá o quitá artículos y volvé a enviarlo.</span>
         <button type="button" class="btn-secondary" style="padding:5px 10px; font-size:0.78rem;" onclick="cancelarEdicionPedido()">Cancelar edición</button>
+      </div>
+
+      <div id="boxAgregadoDetectado" class="agregado-banner">
+        <div style="display:flex; align-items:center; gap:10px; flex-wrap:wrap; flex:1;">
+          <span id="txtAgregadoInfo">📎 Este cliente ya tiene un pedido activo sin viaje asignado:</span>
+          <select id="selPedidoPadre" onchange="alCambiarPedidoPadre()">
+            <option value="">Pedido nuevo independiente</option>
+          </select>
+        </div>
+        <button type="button" class="btn-secondary" style="padding:5px 10px; font-size:0.78rem;" onclick="limpiarSeleccionAgregado()">Cargar como nuevo</button>
       </div>
 
       <div class="grid" style="align-items:start;">
@@ -1328,6 +1386,7 @@
           </div>
         </div>
         <p id="metaAdminDetalle" class="hint"></p>
+        <div id="metaAdminConsolidado" class="consol-box" style="display:none;"></div>
         <div class="table-wrap">
           <table>
             <thead>
@@ -1509,6 +1568,90 @@
       </div>
     </div>
 
+    <!-- 3C. REPARTOS CONCRETADOS (HISTORIAL) -->
+    <div id="concretados" class="panel">
+      <div class="filter-bar">
+        <div class="filter-grid">
+          <div>
+            <label>Desde fecha</label>
+            <input id="concFechaDesde" type="date" onchange="renderConcretados()" />
+          </div>
+          <div>
+            <label>Hasta fecha</label>
+            <input id="concFechaHasta" type="date" onchange="renderConcretados()" />
+          </div>
+          <div>
+            <label>Vehículo / Chofer / Zona</label>
+            <input id="concFiltroVehiculo" type="text" placeholder="Ej: Kangoo, Pablo, Quilmes" oninput="renderConcretados()" />
+          </div>
+          <div>
+            <label>Cliente (ENTIDAD o NOMBRE)</label>
+            <input id="concFiltroCliente" type="text" placeholder="Ej: 199656 o Pérez" oninput="renderConcretados()" />
+          </div>
+          <div style="display:flex; gap:8px; flex-wrap:wrap;">
+            <button type="button" class="btn-outline" onclick="recargarRuteo()" title="Actualizar historial">🔄</button>
+            <button type="button" class="btn-dark" onclick="exportarConcretadosExcel()" title="Exportar historial a Excel">📊 Excel</button>
+            <button type="button" class="btn-secondary" onclick="limpiarFiltrosConcretados()">Limpiar</button>
+          </div>
+        </div>
+      </div>
+
+      <div class="kpis-bar">
+        <div class="kpi-card kpi-positivo"><span>Viajes concretados</span><strong id="kpiConcViajes">0</strong></div>
+        <div class="kpi-card"><span>Paradas entregadas</span><strong id="kpiConcParadas">0</strong></div>
+        <div class="kpi-card"><span>Unidades entregadas</span><strong id="kpiConcUnid">0</strong></div>
+        <div class="kpi-card kpi-positivo"><span>Total entregado</span><strong id="kpiConcTotal">$0.00</strong></div>
+      </div>
+
+      <div class="table-wrap">
+        <table>
+          <thead>
+            <tr>
+              <th>Fecha</th>
+              <th>Vehículo</th>
+              <th>Chofer</th>
+              <th>Zona</th>
+              <th>Paradas</th>
+              <th>Unid.</th>
+              <th>Total Entregado</th>
+              <th>Estado</th>
+              <th>Acción</th>
+            </tr>
+          </thead>
+          <tbody id="tablaConcretados"></tbody>
+        </table>
+      </div>
+
+      <div id="boxConcDetalle" class="box-panel">
+        <div style="display:flex; justify-content:space-between; flex-wrap:wrap; gap:8px; align-items:center;">
+          <h3 id="tituloConcDetalle" style="margin:0;"></h3>
+          <div style="display:flex; gap:8px; flex-wrap:wrap;">
+            <button type="button" class="btn-outline" onclick="imprimirHojaRuta(concViajeIdActual)">🖨️ Reimprimir Hoja de Ruta</button>
+            <button id="btnConcReabrir" type="button" class="btn-warn" style="display:none;" onclick="reabrirViajeConcretado(concViajeIdActual)">↩️ Reabrir viaje</button>
+            <button type="button" class="btn-secondary" onclick="document.getElementById('boxConcDetalle').classList.remove('show')">Cerrar</button>
+          </div>
+        </div>
+        <p id="metaConcDetalle" class="hint"></p>
+        <div class="table-wrap">
+          <table>
+            <thead>
+              <tr>
+                <th>#</th>
+                <th>ENTIDAD</th>
+                <th>Cliente</th>
+                <th>Dirección</th>
+                <th>Pedidos / Agregados</th>
+                <th>Unid.</th>
+                <th>Total</th>
+                <th>Imprimir</th>
+              </tr>
+            </thead>
+            <tbody id="tablaConcDetalle"></tbody>
+          </table>
+        </div>
+      </div>
+    </div>
+
     <!-- 4. MAESTROS -->
     <div id="maestros" class="panel">
       <h3>Actualizar Maestro de Clientes (.xlsx / .csv)</h3>
@@ -1625,9 +1768,11 @@
     let pedidosCache = [];
     let viajesCache = [];
     let pedidoEditandoId = null;
+    let pedidoPadreSeleccionado = null;
     let vendIdActual = null;
     let adminIdActual = null;
     let armadorIdActual = null;
+    let concViajeIdActual = null;
     let rolActivo = null;
     let usuarioActivo = null;
     let cargandoMaestros = false;
@@ -1892,9 +2037,10 @@
       const tabAdmin = document.getElementById('tabBtnAdmin');
       const tabArmador = document.getElementById('tabBtnArmador');
       const tabRuteo = document.getElementById('tabBtnRuteo');
+      const tabConcretados = document.getElementById('tabBtnConcretados');
       const tabMaestros = document.getElementById('tabBtnMaestros');
 
-      [tabCarga, tabMisPedidos, tabConsulta, tabAdmin, tabArmador, tabRuteo, tabMaestros].forEach(t => t.style.display = 'none');
+      [tabCarga, tabMisPedidos, tabConsulta, tabAdmin, tabArmador, tabRuteo, tabConcretados, tabMaestros].forEach(t => t.style.display = 'none');
 
       if (rolActivo === 'equipo') {
         badge.textContent = `${perfil.usuario} · Equipo`;
@@ -1906,12 +2052,14 @@
         badge.textContent = `${perfil.usuario} · Armador`;
         tabArmador.style.display = 'inline-block';
         tabRuteo.style.display = 'inline-block';
+        tabConcretados.style.display = 'inline-block';
         showTab('armador', tabArmador);
       } else if (rolActivo === 'admin') {
         badge.textContent = `${perfil.usuario} · Admin`;
         tabAdmin.style.display = 'inline-block';
         tabConsulta.style.display = 'inline-block';
         tabRuteo.style.display = 'inline-block';
+        tabConcretados.style.display = 'inline-block';
         tabMaestros.style.display = 'inline-block';
         showTab('admin', tabAdmin);
       }
@@ -1990,9 +2138,11 @@
       rolActivo = null;
       usuarioActivo = null;
       pedidoEditandoId = null;
+      pedidoPadreSeleccionado = null;
       vendIdActual = null;
       adminIdActual = null;
       armadorIdActual = null;
+      concViajeIdActual = null;
       pedidosCache = [];
       viajesCache = [];
       document.querySelectorAll('.panel').forEach(p => p.classList.remove('active'));
@@ -2009,7 +2159,7 @@
     function showTab(id, btn) {
       if ((id === 'admin' || id === 'maestros') && rolActivo !== 'admin') return;
       if ((id === 'carga' || id === 'misPedidos' || id === 'consulta') && rolActivo !== 'equipo' && rolActivo !== 'admin') return;
-      if ((id === 'armador' || id === 'ruteo') && rolActivo !== 'armador' && rolActivo !== 'admin') return;
+      if ((id === 'armador' || id === 'ruteo' || id === 'concretados') && rolActivo !== 'armador' && rolActivo !== 'admin') return;
 
       document.querySelectorAll('.panel').forEach(p => p.classList.remove('active'));
       document.querySelectorAll('.tab').forEach(t => t.classList.remove('active'));
@@ -2023,6 +2173,9 @@
           if (mapaRuteo) mapaRuteo.invalidateSize();
           actualizarMarkersMapa();
         }, 120);
+      }
+      if (id === 'concretados') {
+        recargarRuteo();
       }
       if (id === 'maestros') renderAdminPreciosEditables();
       if (id === 'consulta') renderConsultaPrecios();
@@ -2450,6 +2603,7 @@
         document.getElementById('cliDireccion').value = '';
         document.getElementById('cliMsg').textContent = 'No encontrado. Usá "+ Cliente nuevo".';
       }
+      actualizarSelectorAgregado();
     }
 
     function toggleNuevoCliente(force) {
@@ -2629,14 +2783,160 @@
       document.getElementById('totVentaEquipo').textContent = tot.toFixed(2);
     }
 
+    // ==================== AGREGADOS Y MARGEN CONSOLIDADO ====================
+    function viajeEsConcretado(viajeId) {
+      if (!viajeId) return false;
+      const v = viajesCache.find(x => x.id === viajeId);
+      return !!(v && String(v.estado || '').toUpperCase() === 'CONCRETADO');
+    }
+
+    function obtenerAgregadosDe(pedidoPadreId, incluirRechazados = false) {
+      if (!pedidoPadreId) return [];
+      return pedidosCache.filter(p =>
+        p.pedido_padre_id === pedidoPadreId &&
+        (incluirRechazados || p.estado_admin !== 'RECHAZADO')
+      );
+    }
+
+    function obtenerPedidoPadre(p) {
+      if (!p || !p.pedido_padre_id) return null;
+      return pedidosCache.find(x => x.id === p.pedido_padre_id) || null;
+    }
+
+    function obtenerGrupoPedido(p) {
+      if (!p) return { padre: null, agregados: [], todos: [] };
+      const padre = p.pedido_padre_id ? (obtenerPedidoPadre(p) || p) : p;
+      const agregados = padre.pedido_padre_id ? [] : obtenerAgregadosDe(padre.id, false);
+      const todos = [];
+      if (padre.estado_admin !== 'RECHAZADO' || padre.id === p.id) todos.push(padre);
+      agregados.forEach(a => {
+        if (!todos.some(t => t.id === a.id)) todos.push(a);
+      });
+      if (!todos.some(t => t.id === p.id)) todos.push(p);
+      return { padre, agregados, todos };
+    }
+
+    function metricasConsolidadas(p) {
+      const grp = obtenerGrupoPedido(p);
+      let venta = 0, costo = 0, falt = 0, unidTotal = 0;
+      grp.todos.forEach(item => {
+        const m = metricasPed(item);
+        venta += m.venta;
+        costo += m.costo;
+        falt += m.falt;
+        unidTotal += m.unidTotal;
+      });
+      const gan = venta - costo;
+      const marg = venta > 0 ? (gan / venta) * 100 : 0;
+      return {
+        venta, costo, gan, marg, falt, unidTotal,
+        esGrupo: grp.todos.length > 1,
+        cantAgregados: grp.agregados.length,
+        padre: grp.padre,
+        agregados: grp.agregados,
+        todos: grp.todos
+      };
+    }
+
+    function pedidosElegiblesParaAgregado(entidadRaw) {
+      const ent = normCod(entidadRaw);
+      if (!ent || ent === '-') return [];
+      return pedidosCache.filter(p =>
+        normCod(p.entidad) === ent &&
+        !p.pedido_padre_id &&
+        p.estado_admin !== 'RECHAZADO' &&
+        !p.viaje_id
+      );
+    }
+
+    function actualizarSelectorAgregado() {
+      const box = document.getElementById('boxAgregadoDetectado');
+      const sel = document.getElementById('selPedidoPadre');
+      if (!box || !sel) return;
+
+      if (pedidoEditandoId) {
+        box.classList.remove('show');
+        return;
+      }
+
+      const ent = normCod(document.getElementById('cliEntidad')?.value);
+      const elegibles = pedidosElegiblesParaAgregado(ent);
+
+      if (pedidoPadreSeleccionado && !elegibles.some(p => p.id === pedidoPadreSeleccionado)) {
+        pedidoPadreSeleccionado = null;
+      }
+
+      if (!elegibles.length) {
+        box.classList.remove('show');
+        sel.innerHTML = '<option value="">Pedido nuevo independiente</option>';
+        actualizarBannerEdicion();
+        return;
+      }
+
+      box.classList.add('show');
+      sel.innerHTML = '<option value="">Pedido nuevo independiente</option>' +
+        elegibles.map(p => {
+          const m = metricasPed(p);
+          return `<option value="${escHtml(p.id)}" ${p.id === pedidoPadreSeleccionado ? 'selected' : ''}>📎 AGREGADO a ${escHtml(p.id)} (${formatoFechaHora(p)} · ${etiquetaModalidad(p.modalidad)} · ${p.estado_admin} · $${m.venta.toFixed(0)})</option>`;
+        }).join('');
+      actualizarBannerEdicion();
+    }
+
+    function alCambiarPedidoPadre() {
+      const val = document.getElementById('selPedidoPadre')?.value || '';
+      pedidoPadreSeleccionado = val || null;
+      if (pedidoPadreSeleccionado) {
+        const padre = pedidosCache.find(x => x.id === pedidoPadreSeleccionado);
+        if (padre) {
+          document.getElementById('pedModalidad').value = normModalidad(padre.modalidad);
+          alCambiarModalidadPedido();
+        }
+      }
+      actualizarBannerEdicion();
+    }
+
+    function limpiarSeleccionAgregado() {
+      pedidoPadreSeleccionado = null;
+      const sel = document.getElementById('selPedidoPadre');
+      if (sel) sel.value = '';
+      actualizarBannerEdicion();
+    }
+
+    function iniciarAgregadoParaPedido(padreId) {
+      const padre = pedidosCache.find(x => x.id === padreId);
+      if (!padre) return;
+      if (padre.viaje_id) {
+        return alert('Este pedido ya tiene un viaje asignado en Ruteo. No se le pueden sumar agregados.');
+      }
+      if (padre.estado_admin === 'RECHAZADO') {
+        return alert('No se puede hacer un agregado sobre un pedido rechazado.');
+      }
+      pedidoEditandoId = null;
+      pedidoItems = [];
+      pedidoPadreSeleccionado = padre.id;
+      document.getElementById('cliEntidad').value = padre.entidad || '';
+      document.getElementById('cliNombre').value = padre.nombre_cliente || '';
+      document.getElementById('cliDireccion').value = padre.direccion_cliente || '';
+      document.getElementById('pedOperador').value = usuarioActivo || padre.operador || '';
+      document.getElementById('pedModalidad').value = normModalidad(padre.modalidad);
+      actualizarTextoModalidadPedido();
+      renderPedidoEquipo();
+      buscarCliente();
+      showTab('carga', document.getElementById('tabBtnCarga'));
+      setTimeout(() => document.getElementById('artCodigo')?.focus(), 80);
+    }
+
     function actualizarBannerEdicion() {
       const banner = document.getElementById('bannerEdicionPedido');
       const txt = document.getElementById('txtBannerEdicion');
       const btnEnviar = document.getElementById('btnEnviarPedido');
       if (pedidoEditandoId) {
         banner.classList.add('show');
-        txt.textContent = `⚠️ Editando pedido ${pedidoEditandoId} (devuelto para analizar). Agregá/quitá mercadería y reenvialo para aprobación.`;
+        txt.textContent = `⚠️ Editando pedido ${pedidoEditandoId}. Agregá o quitá mercadería y guardá los cambios.`;
         btnEnviar.textContent = '🔄 Guardar cambios y reenviar a Admin';
+      } else if (pedidoPadreSeleccionado) {
+        banner.classList.remove('show');
+        btnEnviar.textContent = `📎 Enviar AGREGADO de ${pedidoPadreSeleccionado} y copiar WhatsApp`;
       } else {
         banner.classList.remove('show');
         btnEnviar.textContent = '📤 Enviar pedido y copiar WhatsApp';
@@ -2645,6 +2945,7 @@
 
     function cancelarEdicionPedido() {
       pedidoEditandoId = null;
+      pedidoPadreSeleccionado = null;
       pedidoItems = [];
       actualizarBannerEdicion();
       limpiarPedido();
@@ -2653,11 +2954,15 @@
     function cargarPedidoParaEditar(id) {
       const p = pedidosCache.find(x => x.id === id);
       if (!p) return;
-      if (p.estado_admin !== 'REVISAR') {
-        return alert('Solo se pueden editar los pedidos que el Administrador dejó en estado ANALIZAR / REVISAR.');
+      if (p.viaje_id) {
+        return alert('Este pedido ya está asignado a un viaje en Ruteo y no se puede editar.');
+      }
+      if (p.estado_admin !== 'REVISAR' && p.estado_admin !== 'PENDIENTE') {
+        return alert('Este pedido ya fue aprobado. Si necesitás sumar mercadería y todavía no tiene viaje, usá el botón "➕ Agregado".');
       }
 
       pedidoEditandoId = p.id;
+      pedidoPadreSeleccionado = null;
       document.getElementById('cliEntidad').value = p.entidad || '';
       document.getElementById('cliNombre').value = p.nombre_cliente || '';
       document.getElementById('cliDireccion').value = p.direccion_cliente || '';
@@ -2693,7 +2998,15 @@
       const hora = new Date().toTimeString().slice(0, 5);
 
       const esEdicion = !!pedidoEditandoId;
+      const esAgregado = !esEdicion && !!pedidoPadreSeleccionado;
       const id = esEdicion ? pedidoEditandoId : ('PED-' + Date.now());
+
+      if (esAgregado) {
+        const padre = pedidosCache.find(x => x.id === pedidoPadreSeleccionado);
+        if (!padre || padre.viaje_id || normCod(padre.entidad) !== entidad) {
+          return alert('El pedido principal ya no está disponible para agregados (puede haberse asignado a un viaje). Refrescá o cargalo como pedido nuevo.');
+        }
+      }
 
       if (esEdicion) {
         const { error: eUpd } = await db.from('pedidos').update({
@@ -2711,10 +3024,12 @@
         const { error: eDel } = await db.from('pedido_items').delete().eq('pedido_id', id);
         if (eDel) return alert('Error actualizando ítems del pedido: ' + eDel.message);
       } else {
-        const { error: e1 } = await db.from('pedidos').insert({
+        const payloadNuevo = {
           id, hora, entidad, nombre_cliente: nombreCliente, direccion_cliente: dirCliente,
-          operador, modalidad, estado_admin: 'PENDIENTE', armado: false
-        });
+          operador, modalidad, estado_admin: 'PENDIENTE', armado: false,
+          pedido_padre_id: esAgregado ? pedidoPadreSeleccionado : null
+        };
+        const { error: e1 } = await db.from('pedidos').insert(payloadNuevo);
         if (e1) return alert('Error guardando pedido: ' + e1.message);
       }
 
@@ -2727,7 +3042,9 @@
       if (e2) return alert('Error guardando ítems: ' + e2.message);
 
       const totEst = pedidoItems.reduce((acc, it) => acc + (it.unidSale * it.precio_unit), 0);
-      const etiquetaAccion = esEdicion ? 'PEDIDO CORREGIDO / ACTUALIZADO' : 'NUEVO PEDIDO';
+      const etiquetaAccion = esEdicion
+        ? 'PEDIDO CORREGIDO / ACTUALIZADO'
+        : (esAgregado ? `AGREGADO DE ${pedidoPadreSeleccionado}` : 'NUEVO PEDIDO');
       const msg = `*${(empresaNombreActual || EMPRESA_NOMBRE).toUpperCase()} — ${etiquetaAccion} (${etiquetaModalidad(modalidad).toUpperCase()}) — Entidad ${entidad}* (${nombreCliente})\nDir: ${dirCliente}\nCargó: ${operador}\nÍtems: ${pedidoItems.length} | Total Est.: $${totEst.toFixed(2)}`;
 
       const copiadoOk = await copiarTextoSeguro(msg);
@@ -2740,13 +3057,14 @@
         estWa.className = 'ok-txt';
         estWa.textContent = esEdicion
           ? 'Pedido actualizado, reenviado a Admin y copiado al portapapeles ✓'
-          : 'Pedido transmitido y texto copiado al portapapeles ✓';
+          : (esAgregado ? 'Agregado transmitido y copiado al portapapeles ✓' : 'Pedido transmitido y texto copiado al portapapeles ✓');
       } else {
         estWa.className = 'err-txt';
         estWa.textContent = 'Pedido transmitido. Tocá "Copiar texto ahora" o mantené presionado el texto:';
       }
 
       pedidoEditandoId = null;
+      pedidoPadreSeleccionado = null;
       pedidoItems = [];
       actualizarBannerEdicion();
       renderPedidoEquipo();
@@ -2770,6 +3088,7 @@
 
     function limpiarPedido() {
       pedidoItems = [];
+      pedidoPadreSeleccionado = null;
       document.getElementById('cliEntidad').value = '';
       document.getElementById('pedModalidad').value = 'REPARTO';
       actualizarTextoModalidadPedido();
@@ -2789,10 +3108,12 @@
         mapItems.get(it.pedido_id).push(it);
       });
       pedidosCache = peds.map(p => ({ ...p, modalidad: normModalidad(p.modalidad), items: mapItems.get(p.id) || [] }));
+      actualizarSelectorAgregado();
       renderMisPedidos();
       renderAdmin();
       renderArmador();
       renderRuteo();
+      renderConcretados();
     }
 
     async function cargarViajesDesdeNube() {
@@ -2803,6 +3124,7 @@
       }
       viajesCache = data || [];
       renderRuteo();
+      renderConcretados();
     }
 
     async function recargarRuteo() {
@@ -2864,15 +3186,25 @@
           : '<span style="color:#a1a1aa;">0</span>';
         const armadoTxt = p.estado_admin !== 'APROBADO'
           ? '<span style="color:#a1a1aa;">—</span>'
-          : (p.armado ? '<span class="badge ok">✅ ARMADO</span>' : '<span class="badge warn">⏳ Pend.</span>');
-        const btnAccion = p.estado_admin === 'REVISAR'
-          ? `<button type="button" class="btn-orange" style="padding:4px 9px; font-size:0.78rem;" onclick="cargarPedidoParaEditar('${p.id}')">✏️ Editar / Agregar</button> <button type="button" class="btn-secondary" style="padding:4px 8px; font-size:0.78rem;" onclick="abrirVendDetalle('${p.id}')">Ver</button>`
-          : `<button type="button" class="btn-primary" style="padding:4px 9px; font-size:0.78rem;" onclick="abrirVendDetalle('${p.id}')">👁️ Ver detalle</button>`;
+          : (viajeEsConcretado(p.viaje_id)
+              ? '<span class="badge ok">🚚 Entregado</span>'
+              : (p.armado ? '<span class="badge ok">✅ ARMADO</span>' : '<span class="badge warn">⏳ Pend.</span>'));
+        const cantAgreg = !p.pedido_padre_id ? obtenerAgregadosDe(p.id).length : 0;
+        const badgeVinc = p.pedido_padre_id
+          ? `<br/><span class="badge agreg" style="margin-top:3px;">📎 Agreg. de ${escHtml(p.pedido_padre_id)}</span>`
+          : (cantAgreg > 0 ? `<br/><span class="badge agreg" style="margin-top:3px;">+${cantAgreg} agreg.</span>` : '');
+        const puedeEditar = (p.estado_admin === 'REVISAR' || p.estado_admin === 'PENDIENTE') && !p.viaje_id;
+        const puedeAgregar = !p.pedido_padre_id && p.estado_admin !== 'RECHAZADO' && !p.viaje_id;
+        const btns = [];
+        if (puedeEditar) btns.push(`<button type="button" class="btn-orange" style="padding:4px 8px; font-size:0.76rem;" onclick="cargarPedidoParaEditar('${p.id}')">✏️ Editar</button>`);
+        if (puedeAgregar) btns.push(`<button type="button" class="btn-outline" style="padding:4px 8px; font-size:0.76rem;" onclick="iniciarAgregadoParaPedido('${p.id}')">➕ Agregado</button>`);
+        btns.push(`<button type="button" class="btn-primary" style="padding:4px 8px; font-size:0.76rem;" onclick="abrirVendDetalle('${p.id}')">👁️ Ver</button>`);
+        const btnAccion = btns.join(' ');
         return `<tr>
           <td class="mono">${formatoFechaHora(p)}</td>
           <td>${badgeModalidad(p.modalidad)}</td>
           <td class="mono">${escHtml(p.entidad)}</td>
-          <td>${escHtml(p.nombre_cliente)}</td>
+          <td>${escHtml(p.nombre_cliente)}${badgeVinc}</td>
           <td class="mono">${(p.items || []).length}</td>
           <td class="mono">$${m.venta.toFixed(2)}</td>
           <td>${faltBadge}</td>
@@ -2894,7 +3226,7 @@
         `Modalidad: ${etiquetaModalidad(p.modalidad)} | Estado: ${p.estado_admin} | Armado: ${p.armado ? 'ARMADO' : 'PENDIENTE'} | Faltantes: ${m.falt} | Total estimado: $${m.venta.toFixed(2)}`;
 
       const btnEdit = document.getElementById('btnVendEditarDesdeDetalle');
-      if (btnEdit) btnEdit.style.display = p.estado_admin === 'REVISAR' ? 'inline-block' : 'none';
+      if (btnEdit) btnEdit.style.display = ((p.estado_admin === 'REVISAR' || p.estado_admin === 'PENDIENTE') && !p.viaje_id) ? 'inline-block' : 'none';
 
       document.getElementById('tablaVendDetalle').innerHTML = (p.items || []).map(it => {
         const sale = Math.max(0, calcUnid(it.cant, it.tipo, it.uxb) - calcUnid(it.faltante, it.tipo, it.uxb));
@@ -2989,9 +3321,11 @@
 
       const filasResumen = lista.map(p => {
         const m = metricasPed(p);
+        const mc = metricasConsolidadas(p);
         return {
           'Fecha / Hora': formatoFechaHora(p),
           'ID Pedido': p.id,
+          'Vínculo': p.pedido_padre_id ? `Agregado de ${p.pedido_padre_id}` : (mc.cantAgregados > 0 ? `Principal (+${mc.cantAgregados} agreg.)` : 'Principal'),
           'Modalidad': etiquetaModalidad(p.modalidad),
           'ENTIDAD': p.entidad,
           'NOMBRE': p.nombre_cliente,
@@ -3001,6 +3335,7 @@
           'Costo ($)': Number(m.costo.toFixed(2)),
           'Ganancia ($)': Number(m.gan.toFixed(2)),
           'Margen (%)': Number(m.marg.toFixed(2)),
+          'Margen Consolidado (%)': Number(mc.marg.toFixed(2)),
           'Estado': p.estado_admin,
           'Armado': p.armado ? 'ARMADO' : 'PENDIENTE'
         };
@@ -3065,17 +3400,28 @@
 
       document.getElementById('tablaAdmin').innerHTML = lista.length ? lista.map(p => {
         const m = metricasPed(p);
+        const mc = metricasConsolidadas(p);
         const colorMarg = m.marg >= min ? '#15803d' : '#b91c1c';
+        const colorComb = mc.marg >= min ? '#15803d' : '#b91c1c';
+        const badgeVinc = p.pedido_padre_id
+          ? `<br/><span class="badge agreg" style="margin-top:3px;">📎 Agreg. de ${escHtml(p.pedido_padre_id)}</span>`
+          : (mc.cantAgregados > 0 ? `<br/><span class="badge agreg" style="margin-top:3px;">+${mc.cantAgregados} agreg.</span>` : '');
+        const margCell = mc.esGrupo
+          ? `<span style="color:${colorMarg}">${m.marg.toFixed(2)}%</span><br/><span style="font-size:0.74rem; color:${colorComb}; font-weight:700;" title="Margen consolidado (Original + Agregados)">Comb: ${mc.marg.toFixed(2)}%</span>`
+          : `<span style="color:${colorMarg}">${m.marg.toFixed(2)}%</span>`;
+        const armadoBadge = viajeEsConcretado(p.viaje_id)
+          ? '<span class="badge ok">🚚 Entregado</span>'
+          : (p.armado ? '<span class="badge ok">✅ Armado</span>' : '<span class="badge pend">⏳ Pend.</span>');
         return `<tr>
           <td class="mono">${formatoFechaHora(p)}</td>
           <td>${badgeModalidad(p.modalidad)}</td>
           <td class="mono">${escHtml(p.entidad)}</td>
-          <td>${escHtml(p.nombre_cliente)}</td>
+          <td>${escHtml(p.nombre_cliente)}${badgeVinc}</td>
           <td>${escHtml(p.operador)}</td>
           <td class="mono">${m.falt}</td><td class="mono">$${m.venta.toFixed(2)}</td><td class="mono">$${m.costo.toFixed(2)}</td><td class="mono">$${m.gan.toFixed(2)}</td>
-          <td class="mono" style="color:${colorMarg}">${m.marg.toFixed(2)}%</td>
+          <td class="mono">${margCell}</td>
           <td>${badgeEst(p.estado_admin)}</td>
-          <td>${p.armado ? '<span class="badge ok">✅ Armado</span>' : '<span class="badge pend">⏳ Pend.</span>'}</td>
+          <td>${armadoBadge}</td>
           <td><button type="button" class="btn-primary" style="padding:5px 10px;" onclick="abrirAdminDetalle('${p.id}')">Analizar</button></td>
         </tr>`;
       }).join('') : '<tr><td colspan="13" style="text-align:center; color:#71717a;">No hay pedidos que coincidan con los filtros.</td></tr>';
@@ -3086,9 +3432,37 @@
       if (!p) return;
       adminIdActual = id;
       const m = metricasPed(p);
+      const mc = metricasConsolidadas(p);
+      const min = num(document.getElementById('margenMin')?.value);
       document.getElementById('boxAdminDetalle').classList.add('show');
-      document.getElementById('tituloAdminDetalle').textContent = `Entidad ${p.entidad} — ${p.nombre_cliente} (${formatoFechaHora(p)})`;
-      document.getElementById('metaAdminDetalle').textContent = `Modalidad: ${etiquetaModalidad(p.modalidad)} | Venta: $${m.venta.toFixed(2)} | Costo: $${m.costo.toFixed(2)} | Ganancia: $${m.gan.toFixed(2)} | Margen: ${m.marg.toFixed(2)}%`;
+      const prefTit = p.pedido_padre_id ? `📎 AGREGADO (${p.id} de ${p.pedido_padre_id}) — ` : '';
+      document.getElementById('tituloAdminDetalle').textContent = `${prefTit}Entidad ${p.entidad} — ${p.nombre_cliente} (${formatoFechaHora(p)})`;
+      document.getElementById('metaAdminDetalle').textContent = `Modalidad: ${etiquetaModalidad(p.modalidad)} | Venta: $${m.venta.toFixed(2)} | Costo: $${m.costo.toFixed(2)} | Ganancia: $${m.gan.toFixed(2)} | Margen individual: ${m.marg.toFixed(2)}%`;
+
+      const boxConsol = document.getElementById('metaAdminConsolidado');
+      if (boxConsol) {
+        if (mc.esGrupo) {
+          const colorC = mc.marg >= min ? '#15803d' : '#b91c1c';
+          const linksHtml = mc.todos.map(t => {
+            const mt = metricasPed(t);
+            const esAct = t.id === p.id;
+            const lbl = t.pedido_padre_id ? `📎 ${t.id} ($${mt.venta.toFixed(0)} · ${mt.marg.toFixed(1)}%)` : `📦 Original ${t.id} ($${mt.venta.toFixed(0)} · ${mt.marg.toFixed(1)}%)`;
+            return `<button type="button" class="${esAct ? 'btn-dark' : 'btn-outline'}" style="padding:3px 8px; font-size:0.75rem;" onclick="abrirAdminDetalle('${escHtml(t.id)}')">${escHtml(lbl)}</button>`;
+          }).join('');
+          boxConsol.style.display = 'block';
+          boxConsol.innerHTML = `
+            <strong>📊 Rentabilidad Consolidada del Cliente (Original + ${mc.cantAgregados} agregado${mc.cantAgregados === 1 ? '' : 's'}):</strong><br/>
+            Venta total: <strong class="mono">$${mc.venta.toFixed(2)}</strong> ·
+            Costo total: <strong class="mono">$${mc.costo.toFixed(2)}</strong> ·
+            Ganancia total: <strong class="mono">$${mc.gan.toFixed(2)}</strong> ·
+            Margen consolidado: <strong class="mono" style="color:${colorC}; font-size:0.95rem;">${mc.marg.toFixed(2)}%</strong>
+            <div class="consol-links">${linksHtml}</div>
+          `;
+        } else {
+          boxConsol.style.display = 'none';
+          boxConsol.innerHTML = '';
+        }
+      }
 
       document.getElementById('tablaAdminDetalle').innerHTML = (p.items || []).map(it => {
         const sale = Math.max(0, calcUnid(it.cant, it.tipo, it.uxb) - calcUnid(it.faltante, it.tipo, it.uxb));
@@ -3176,14 +3550,20 @@
 
       document.getElementById('tablaArmador').innerHTML = aprobados.length ? aprobados.map(p => {
         const m = metricasPed(p);
+        const badgeAgreg = p.pedido_padre_id
+          ? `<br/><span class="badge agreg" style="margin-top:3px;">📎 AGREGADO de ${escHtml(p.pedido_padre_id)}</span>`
+          : '';
+        const estArmado = viajeEsConcretado(p.viaje_id)
+          ? '<span class="badge ok">🚚 ENTREGADO</span>'
+          : (p.armado ? '<span class="badge ok">✅ ARMADO</span>' : '<span class="badge warn">⏳ PENDIENTE</span>');
         return `<tr>
           <td class="mono">${formatoFechaHora(p)}</td>
           <td>${badgeModalidad(p.modalidad)}</td>
           <td class="mono">${escHtml(p.entidad)}</td>
-          <td>${escHtml(p.nombre_cliente)}</td>
+          <td>${escHtml(p.nombre_cliente)}${badgeAgreg}</td>
           <td>${escHtml(p.direccion_cliente)}</td>
           <td class="mono">${m.falt}</td>
-          <td>${p.armado ? '<span class="badge ok">✅ ARMADO</span>' : '<span class="badge warn">⏳ PENDIENTE</span>'}</td>
+          <td>${estArmado}</td>
           <td><button type="button" class="btn-primary" style="padding:5px 10px;" onclick="abrirArmadorDetalle('${p.id}')">${p.armado ? 'Ver / Imprimir' : 'Armar / Imprimir'}</button></td>
         </tr>`;
       }).join('') : '<tr><td colspan="8" style="text-align:center; color:#71717a;">No hay pedidos aprobados con esos filtros.</td></tr>';
@@ -3194,7 +3574,8 @@
       if (!p) return;
       armadorIdActual = id;
       document.getElementById('boxArmadorDetalle').classList.add('show');
-      document.getElementById('tituloArmadorDetalle').textContent = `Entidad ${p.entidad} — ${p.nombre_cliente}`;
+      const prefArm = p.pedido_padre_id ? `📎 AGREGADO de ${p.pedido_padre_id} — ` : '';
+      document.getElementById('tituloArmadorDetalle').textContent = `${prefArm}Entidad ${p.entidad} — ${p.nombre_cliente}`;
       document.getElementById('dirArmadorDetalle').textContent = `Modalidad: ${etiquetaModalidad(p.modalidad)} | Dirección: ${p.direccion_cliente} | Fecha/Hora: ${formatoFechaHora(p)}`;
       document.getElementById('tablaArmadorDetalle').innerHTML = (p.items || []).map(it => {
         const prep = Math.max(0, calcUnid(it.cant, it.tipo, it.uxb) - calcUnid(it.faltante, it.tipo, it.uxb));
@@ -3290,7 +3671,35 @@
     }
 
     function obtenerPedidosAprobadosParaRuteo() {
-      return pedidosCache.filter(p => p.estado_admin === 'APROBADO');
+      return pedidosCache.filter(p => p.estado_admin === 'APROBADO' && !viajeEsConcretado(p.viaje_id));
+    }
+
+    function agruparParadasPorViaje(viajeId) {
+      const peds = pedidosCache.filter(p => p.estado_admin === 'APROBADO' && p.viaje_id === viajeId);
+      const idsEnViaje = new Set(peds.map(p => p.id));
+      const principales = peds.filter(p => !p.pedido_padre_id || !idsEnViaje.has(p.pedido_padre_id));
+      const ordenados = ordenarParadasOptimas(principales);
+
+      return ordenados.map(p => {
+        const hijos = peds.filter(h => h.pedido_padre_id === p.id);
+        const grupo = [p, ...hijos];
+        let venta = 0, unidTotal = 0;
+        grupo.forEach(g => {
+          const m = metricasPed(g);
+          venta += m.venta;
+          unidTotal += m.unidTotal;
+        });
+        return {
+          principal: p,
+          hijos,
+          grupo,
+          entidad: p.entidad,
+          nombre_cliente: p.nombre_cliente,
+          direccion_cliente: p.direccion_cliente,
+          venta,
+          unidTotal
+        };
+      });
     }
 
     function renderRuteo() {
@@ -3302,16 +3711,19 @@
       if (!tbody || !selLoc || !selDest) return;
 
       const fechaSel = document.getElementById('rutFecha').value || hoyLocalIso();
-      const viajesDelDia = viajesCache.filter(v => !v.fecha || v.fecha === fechaSel);
+      const viajesDelDia = viajesCache.filter(v => (v.estado || 'ABIERTO') !== 'CONCRETADO' && (!v.fecha || v.fecha === fechaSel));
       const aprobados = obtenerPedidosAprobadosParaRuteo();
+      const idsAprob = new Set(aprobados.map(p => p.id));
+
+      const aprobadosMostrables = aprobados.filter(p => !p.pedido_padre_id || !idsAprob.has(p.pedido_padre_id));
 
       const conteoLoc = new Map();
-      aprobados.forEach(p => {
+      aprobadosMostrables.forEach(p => {
         if (p.viaje_id) return;
         const loc = obtenerLocalidadPedido(p);
         conteoLoc.set(loc, (conteoLoc.get(loc) || 0) + 1);
       });
-      const todasLocs = Array.from(new Set(aprobados.map(obtenerLocalidadPedido))).sort();
+      const todasLocs = Array.from(new Set(aprobadosMostrables.map(obtenerLocalidadPedido))).sort();
       const locActual = selLoc.value || 'TODAS';
       selLoc.innerHTML = '<option value="TODAS">Todas las localidades</option>' +
         todasLocs.map(l => `<option value="${escHtml(l)}" ${l === locActual ? 'selected' : ''}>${escHtml(l)}</option>`).join('');
@@ -3326,17 +3738,20 @@
         viajesDelDia.map(v => `<option value="${escHtml(v.id)}" ${v.id === destActual ? 'selected' : ''}>🚚 ${escHtml(v.vehiculo)}${v.chofer ? ' · ' + escHtml(v.chofer) : ''}${v.zona ? ' (' + escHtml(v.zona) + ')' : ''}</option>`).join('');
 
       const filtroAsig = document.getElementById('rutFiltroAsignacion').value;
-      const filtrados = aprobados.filter(p => {
+      const filtrados = aprobadosMostrables.filter(p => {
         if (filtroAsig === 'SIN_ASIGNAR' && p.viaje_id) return false;
         if (locActual !== 'TODAS' && obtenerLocalidadPedido(p) !== locActual) return false;
         return true;
       });
 
-      const sinAsigCount = aprobados.filter(p => !p.viaje_id).length;
+      const sinAsigCount = aprobadosMostrables.filter(p => !p.viaje_id).length;
       document.getElementById('rutCountSinAsignar').textContent = `${sinAsigCount} sin asignar`;
 
       tbody.innerHTML = filtrados.length ? filtrados.map(p => {
-        const m = metricasPed(p);
+        const hijosAprob = aprobados.filter(h => h.pedido_padre_id === p.id);
+        const grupo = [p, ...hijosAprob];
+        const totUnid = grupo.reduce((acc, g) => acc + metricasPed(g).unidTotal, 0);
+        const totVenta = grupo.reduce((acc, g) => acc + metricasPed(g).venta, 0);
         const cli = clientesMap.get(normCod(p.entidad));
         const tieneGeo = cli && num(cli.lat) !== 0 && num(cli.lng) !== 0;
         const vObj = p.viaje_id ? viajesCache.find(v => v.id === p.viaje_id) : null;
@@ -3344,30 +3759,33 @@
         const badgeViaje = vObj
           ? `<span class="badge" style="background:${col}20; color:${col}; border:1px solid ${col};">${escHtml(vObj.vehiculo)}</span>`
           : '<span class="hint">Sin viaje</span>';
+        const badgeAgreg = hijosAprob.length > 0
+          ? `<span class="badge agreg" style="margin-left:4px;">+${hijosAprob.length} agreg.</span>`
+          : (p.pedido_padre_id ? `<span class="badge agreg" style="margin-left:4px;">📎 Agreg.</span>` : '');
         return `<tr>
           <td><input type="checkbox" class="chk-rut-ped" value="${escHtml(p.id)}" /></td>
-          <td><span class="mono">${escHtml(p.entidad)}</span><br/><span class="hint">${escHtml(p.nombre_cliente)}</span></td>
+          <td><span class="mono">${escHtml(p.entidad)}</span>${badgeAgreg}<br/><span class="hint">${escHtml(p.nombre_cliente)}</span></td>
           <td>${tieneGeo ? '📍 ' : ''}${escHtml(p.direccion_cliente)}</td>
-          <td class="mono">${m.unidTotal}</td>
-          <td class="mono">$${m.venta.toFixed(0)}</td>
+          <td class="mono">${totUnid}</td>
+          <td class="mono">$${totVenta.toFixed(0)}</td>
           <td>${badgeViaje}</td>
         </tr>`;
       }).join('') : '<tr><td colspan="6" style="text-align:center; color:#71717a;">No hay pedidos para mostrar.</td></tr>';
 
       listaViajesEl.innerHTML = viajesDelDia.length ? viajesDelDia.map(v => {
         const col = colorViaje(v.id);
-        const paradasRaw = aprobados.filter(p => p.viaje_id === v.id);
-        const paradas = ordenarParadasOptimas(paradasRaw);
-        const totVenta = paradas.reduce((acc, p) => acc + metricasPed(p).venta, 0);
-        const totUnid = paradas.reduce((acc, p) => acc + metricasPed(p).unidTotal, 0);
+        const paradas = agruparParadasPorViaje(v.id);
+        const totVenta = paradas.reduce((acc, par) => acc + par.venta, 0);
+        const totUnid = paradas.reduce((acc, par) => acc + par.unidTotal, 0);
 
-        const paradasHtml = paradas.length ? paradas.map((p, i) => `
+        const paradasHtml = paradas.length ? paradas.map((par, i) => `
           <div class="viaje-parada">
             <div>
-              <strong>${i + 1}°.</strong> <strong>${escHtml(p.entidad)}</strong> ${escHtml(p.nombre_cliente)}
-              <span class="hint" style="display:block; margin:0;">${escHtml(p.direccion_cliente)}</span>
+              <strong>${i + 1}°.</strong> <strong>${escHtml(par.entidad)}</strong> ${escHtml(par.nombre_cliente)}
+              ${par.hijos.length > 0 ? `<span class="badge agreg" style="margin-left:4px;">incl. ${par.hijos.length} agreg.</span>` : ''}
+              <span class="hint" style="display:block; margin:0;">${escHtml(par.direccion_cliente)} · ${par.unidTotal} u. · $${fmtPesos(par.venta)}</span>
             </div>
-            <button type="button" class="btn-danger" style="padding:2px 7px; font-size:0.75rem;" onclick="quitarPedidoDeViaje('${escHtml(p.id)}')" title="Quitar del viaje">✕</button>
+            <button type="button" class="btn-danger" style="padding:2px 7px; font-size:0.75rem;" onclick="quitarPedidoDeViaje('${escHtml(par.principal.id)}')" title="Quitar del viaje">✕</button>
           </div>
         `).join('') : '<div class="hint">Sin paradas asignadas todavía. Seleccioná pedidos a la izquierda.</div>';
 
@@ -3389,9 +3807,10 @@
             <button type="button" class="btn-outline" style="padding:5px 9px; font-size:0.78rem;" onclick="imprimirHojaRuta('${escHtml(v.id)}')">🖨️ Hoja de Ruta</button>
             <button type="button" class="btn-success" style="padding:5px 9px; font-size:0.78rem;" onclick="copiarRutaWhatsapp('${escHtml(v.id)}')">📋 WhatsApp</button>
             <button type="button" class="btn-dark" style="padding:5px 9px; font-size:0.78rem;" onclick="abrirGoogleMapsViaje('${escHtml(v.id)}')">🗺️ Google Maps</button>
+            ${paradas.length ? `<button type="button" class="btn-primary" style="padding:5px 9px; font-size:0.78rem;" onclick="marcarViajeConcretado('${escHtml(v.id)}')">✅ Concretar viaje</button>` : ''}
           </div>
         </div>`;
-      }).join('') : '<div class="hint">No hay viajes creados para esta fecha. Creá una camioneta arriba.</div>';
+      }).join('') : '<div class="hint">No hay viajes activos para esta fecha. Creá una camioneta arriba o revisá la pestaña "✅ Concretados".</div>';
 
       actualizarMarkersMapa();
     }
@@ -3428,10 +3847,17 @@
     async function asignarSeleccionadosAViaje() {
       const viajeId = document.getElementById('rutViajeDestino').value;
       if (!viajeId) return alert('Elegí primero un viaje / camión destino.');
-      const ids = Array.from(document.querySelectorAll('.chk-rut-ped:checked')).map(c => c.value);
-      if (!ids.length) return alert('Seleccioná al menos un pedido con los casilleros.');
+      const idsSel = Array.from(document.querySelectorAll('.chk-rut-ped:checked')).map(c => c.value);
+      if (!idsSel.length) return alert('Seleccioná al menos un pedido con los casilleros.');
 
-      const { error } = await db.from('pedidos').update({ viaje_id: viajeId }).in('id', ids);
+      const idsSet = new Set(idsSel);
+      obtenerPedidosAprobadosParaRuteo().forEach(p => {
+        if (p.pedido_padre_id && idsSet.has(p.pedido_padre_id)) {
+          idsSet.add(p.id);
+        }
+      });
+
+      const { error } = await db.from('pedidos').update({ viaje_id: viajeId }).in('id', Array.from(idsSet));
       if (error) return alert('Error asignando pedidos: ' + error.message);
 
       const all = document.getElementById('chkRutAll');
@@ -3440,9 +3866,188 @@
     }
 
     async function quitarPedidoDeViaje(pedidoId) {
-      const { error } = await db.from('pedidos').update({ viaje_id: null }).eq('id', pedidoId);
+      const idsQuitar = [pedidoId];
+      pedidosCache.forEach(p => {
+        if (p.pedido_padre_id === pedidoId) idsQuitar.push(p.id);
+      });
+      const { error } = await db.from('pedidos').update({ viaje_id: null }).in('id', idsQuitar);
       if (error) return alert('Error quitando pedido: ' + error.message);
       await cargarPedidosDesdeNube();
+    }
+
+    async function marcarViajeConcretado(viajeId) {
+      const v = viajesCache.find(x => x.id === viajeId);
+      if (!v) return;
+      const paradas = agruparParadasPorViaje(viajeId);
+      if (!confirm(`¿Marcar el viaje "${v.vehiculo}" (${paradas.length} paradas) como CONCRETADO?\nPasará al historial en la pestaña "✅ Concretados".`)) return;
+
+      const { error } = await db.from('viajes').update({ estado: 'CONCRETADO' }).eq('id', viajeId);
+      if (error) return alert('Error cerrando viaje: ' + error.message);
+      await recargarRuteo();
+    }
+
+    async function reabrirViajeConcretado(viajeId) {
+      if (rolActivo !== 'admin') return;
+      if (!confirm('¿Reabrir este viaje para volver a verlo en Ruteo activo?')) return;
+      const { error } = await db.from('viajes').update({ estado: 'ABIERTO' }).eq('id', viajeId);
+      if (error) return alert('Error reabriendo viaje: ' + error.message);
+      document.getElementById('boxConcDetalle').classList.remove('show');
+      concViajeIdActual = null;
+      await recargarRuteo();
+    }
+
+    // ==================== HISTORIAL DE REPARTOS CONCRETADOS ====================
+    function limpiarFiltrosConcretados() {
+      document.getElementById('concFechaDesde').value = '';
+      document.getElementById('concFechaHasta').value = '';
+      document.getElementById('concFiltroVehiculo').value = '';
+      document.getElementById('concFiltroCliente').value = '';
+      renderConcretados();
+    }
+
+    function obtenerViajesConcretadosFiltrados() {
+      const desde = document.getElementById('concFechaDesde')?.value || '';
+      const hasta = document.getElementById('concFechaHasta')?.value || '';
+      const qVeh = (document.getElementById('concFiltroVehiculo')?.value || '').trim().toLowerCase();
+      const qCli = (document.getElementById('concFiltroCliente')?.value || '').trim().toLowerCase();
+
+      return viajesCache.filter(v => {
+        if (String(v.estado || '').toUpperCase() !== 'CONCRETADO') return false;
+        const f = v.fecha || fechaLocalIso(v.creado_en);
+        if (desde && (!f || f < desde)) return false;
+        if (hasta && (!f || f > hasta)) return false;
+        if (qVeh) {
+          const hayVeh = [v.vehiculo, v.chofer, v.zona].some(val => String(val || '').toLowerCase().includes(qVeh));
+          if (!hayVeh) return false;
+        }
+        if (qCli) {
+          const paradas = agruparParadasPorViaje(v.id);
+          const hayCli = paradas.some(par =>
+            String(par.entidad || '').toLowerCase().includes(qCli) ||
+            String(par.nombre_cliente || '').toLowerCase().includes(qCli)
+          );
+          if (!hayCli) return false;
+        }
+        return true;
+      });
+    }
+
+    function renderConcretados() {
+      const tbody = document.getElementById('tablaConcretados');
+      if (!tbody) return;
+      const lista = obtenerViajesConcretadosFiltrados();
+
+      let totParadas = 0, totUnid = 0, totMonto = 0;
+      const filas = lista.map(v => {
+        const paradas = agruparParadasPorViaje(v.id);
+        const vUnid = paradas.reduce((acc, p) => acc + p.unidTotal, 0);
+        const vVenta = paradas.reduce((acc, p) => acc + p.venta, 0);
+        totParadas += paradas.length;
+        totUnid += vUnid;
+        totMonto += vVenta;
+
+        return `<tr>
+          <td class="mono">${escHtml(v.fecha || fechaLocalIso(v.creado_en) || '-')}</td>
+          <td><strong>${escHtml(v.vehiculo)}</strong></td>
+          <td>${escHtml(v.chofer || '-')}</td>
+          <td>${escHtml(v.zona || '-')}</td>
+          <td class="mono">${paradas.length}</td>
+          <td class="mono">${vUnid}</td>
+          <td class="mono">$${fmtPesos(vVenta)}</td>
+          <td><span class="badge ok">✅ CONCRETADO</span></td>
+          <td style="display:flex; gap:6px; flex-wrap:wrap;">
+            <button type="button" class="btn-primary" style="padding:4px 9px; font-size:0.78rem;" onclick="abrirConcretadoDetalle('${escHtml(v.id)}')">👁️ Paradas</button>
+            <button type="button" class="btn-outline" style="padding:4px 9px; font-size:0.78rem;" onclick="imprimirHojaRuta('${escHtml(v.id)}')">🖨️ Ruta</button>
+          </td>
+        </tr>`;
+      });
+
+      document.getElementById('kpiConcViajes').textContent = lista.length;
+      document.getElementById('kpiConcParadas').textContent = totParadas;
+      document.getElementById('kpiConcUnid').textContent = totUnid;
+      document.getElementById('kpiConcTotal').textContent = '$' + fmtPesos(totMonto);
+
+      tbody.innerHTML = filas.length
+        ? filas.join('')
+        : '<tr><td colspan="9" style="text-align:center; color:#71717a;">Todavía no hay repartos concretados con esos filtros.</td></tr>';
+    }
+
+    function abrirConcretadoDetalle(viajeId) {
+      const v = viajesCache.find(x => x.id === viajeId);
+      if (!v) return;
+      concViajeIdActual = viajeId;
+      const paradas = agruparParadasPorViaje(viajeId);
+      const totUnid = paradas.reduce((acc, p) => acc + p.unidTotal, 0);
+      const totVenta = paradas.reduce((acc, p) => acc + p.venta, 0);
+
+      document.getElementById('boxConcDetalle').classList.add('show');
+      document.getElementById('tituloConcDetalle').textContent = `Viaje ${v.vehiculo} (${v.fecha || ''}) — CONCRETADO`;
+      document.getElementById('metaConcDetalle').textContent =
+        `Chofer: ${v.chofer || '-'} | Zona: ${v.zona || '-'} | Paradas: ${paradas.length} | Unidades: ${totUnid} | Total entregado: $${fmtPesos(totVenta)}`;
+
+      const btnReabrir = document.getElementById('btnConcReabrir');
+      if (btnReabrir) btnReabrir.style.display = rolActivo === 'admin' ? 'inline-block' : 'none';
+
+      document.getElementById('tablaConcDetalle').innerHTML = paradas.length ? paradas.map((par, i) => {
+        const idsTxt = par.grupo.map(g => g.pedido_padre_id ? `📎 ${g.id}` : g.id).join(', ');
+        const btnsImp = par.grupo.map(g =>
+          `<button type="button" class="btn-outline" style="padding:3px 7px; font-size:0.74rem;" onclick="imprimirPedido('${escHtml(g.id)}')">🖨️ ${g.pedido_padre_id ? 'Agreg.' : 'Pedido'}</button>`
+        ).join(' ');
+        return `<tr>
+          <td class="mono">${i + 1}</td>
+          <td class="mono">${escHtml(par.entidad)}</td>
+          <td>${escHtml(par.nombre_cliente)}</td>
+          <td>${escHtml(par.direccion_cliente)}</td>
+          <td class="mono" style="font-size:0.76rem;">${escHtml(idsTxt)}</td>
+          <td class="mono">${par.unidTotal}</td>
+          <td class="mono">$${fmtPesos(par.venta)}</td>
+          <td>${btnsImp}</td>
+        </tr>`;
+      }).join('') : '<tr><td colspan="8" style="text-align:center; color:#71717a;">Sin paradas registradas.</td></tr>';
+    }
+
+    function exportarConcretadosExcel() {
+      const lista = obtenerViajesConcretadosFiltrados();
+      if (!lista.length) return alert('No hay repartos concretados filtrados para exportar.');
+
+      const filasViajes = [];
+      const filasParadas = [];
+
+      lista.forEach(v => {
+        const paradas = agruparParadasPorViaje(v.id);
+        const totUnid = paradas.reduce((acc, p) => acc + p.unidTotal, 0);
+        const totVenta = paradas.reduce((acc, p) => acc + p.venta, 0);
+        filasViajes.push({
+          'Fecha': v.fecha || fechaLocalIso(v.creado_en),
+          'ID Viaje': v.id,
+          'Vehículo': v.vehiculo,
+          'Chofer': v.chofer || '-',
+          'Zona': v.zona || '-',
+          'Paradas': paradas.length,
+          'Unidades': totUnid,
+          'Total ($)': Number(totVenta.toFixed(2)),
+          'Estado': 'CONCRETADO'
+        });
+        paradas.forEach((par, i) => {
+          filasParadas.push({
+            'Fecha': v.fecha || fechaLocalIso(v.creado_en),
+            'Vehículo': v.vehiculo,
+            'Chofer': v.chofer || '-',
+            'Parada #': i + 1,
+            'ENTIDAD': par.entidad,
+            'Cliente': par.nombre_cliente,
+            'Dirección': par.direccion_cliente,
+            'Pedidos Incluidos': par.grupo.map(g => g.id).join(' + '),
+            'Unidades': par.unidTotal,
+            'Total ($)': Number(par.venta.toFixed(2))
+          });
+        });
+      });
+
+      const wb = XLSX.utils.book_new();
+      XLSX.utils.book_append_sheet(wb, XLSX.utils.json_to_sheet(filasViajes), 'Viajes_Concretados');
+      XLSX.utils.book_append_sheet(wb, XLSX.utils.json_to_sheet(filasParadas), 'Paradas_Entregadas');
+      XLSX.writeFile(wb, `EnCaja_Repartos_Concretados_${hoyLocalIso()}.xlsx`);
     }
 
     async function borrarViaje(viajeId) {
@@ -3619,14 +4224,14 @@
     async function copiarRutaWhatsapp(viajeId) {
       const v = viajesCache.find(x => x.id === viajeId);
       if (!v) return;
-      const paradasRaw = obtenerPedidosAprobadosParaRuteo().filter(p => p.viaje_id === viajeId);
-      if (!paradasRaw.length) return alert('Este viaje no tiene paradas todavía.');
-      const paradas = ordenarParadasOptimas(paradasRaw);
+      const paradas = agruparParadasPorViaje(viajeId);
+      if (!paradas.length) return alert('Este viaje no tiene paradas todavía.');
 
-      const lineas = paradas.map((p, i) => {
-        const cli = clientesMap.get(normCod(p.entidad));
+      const lineas = paradas.map((par, i) => {
+        const cli = clientesMap.get(normCod(par.entidad));
         const tel = cli && cli.telefono ? ` | Tel: ${cli.telefono}` : '';
-        return `${i + 1}. *${p.nombre_cliente}* (Ent. ${p.entidad})\n   ${p.direccion_cliente}${tel}`;
+        const extraAgr = par.hijos.length > 0 ? ` (+${par.hijos.length} agreg.)` : '';
+        return `${i + 1}. *${par.nombre_cliente}* (Ent. ${par.entidad})${extraAgr}\n   ${par.direccion_cliente}${tel}`;
       });
       const msg = `*${(empresaNombreActual || EMPRESA_NOMBRE).toUpperCase()} — HOJA DE RUTA (ORDENADA)*\n🚚 ${v.vehiculo}${v.chofer ? ' | Chofer: ' + v.chofer : ''}${v.zona ? ' | Zona: ' + v.zona : ''}\n📅 ${v.fecha || ''}\n🏠 Salida: ${DEPOSITO.direccion}\n\n${lineas.join('\n\n')}`;
       const ok = await copiarTextoSeguro(msg);
@@ -3634,14 +4239,13 @@
     }
 
     function abrirGoogleMapsViaje(viajeId) {
-      const paradasRaw = obtenerPedidosAprobadosParaRuteo().filter(p => p.viaje_id === viajeId);
-      if (!paradasRaw.length) return alert('Este viaje no tiene paradas todavía.');
-      const paradas = ordenarParadasOptimas(paradasRaw);
+      const paradas = agruparParadasPorViaje(viajeId);
+      if (!paradas.length) return alert('Este viaje no tiene paradas todavía.');
 
-      const dirs = paradas.map(p => {
-        const cli = clientesMap.get(normCod(p.entidad));
+      const dirs = paradas.map(par => {
+        const cli = clientesMap.get(normCod(par.entidad));
         if (cli && cli.lat && cli.lng) return `${cli.lat},${cli.lng}`;
-        return `${String(p.direccion_cliente || '').replace(' - ', ', ')}, Buenos Aires, Argentina`;
+        return `${String(par.direccion_cliente || '').replace(' - ', ', ')}, Buenos Aires, Argentina`;
       });
 
       const origin = encodeURIComponent(DEPOSITO.direccion);
@@ -3726,24 +4330,23 @@
     function imprimirHojaRuta(viajeId) {
       const v = viajesCache.find(x => x.id === viajeId);
       if (!v) return;
-      const paradasRaw = obtenerPedidosAprobadosParaRuteo().filter(p => p.viaje_id === viajeId);
-      const paradas = ordenarParadasOptimas(paradasRaw);
+      const paradas = agruparParadasPorViaje(viajeId);
       const fechaImp = new Date().toLocaleString('es-AR', { dateStyle: 'short', timeStyle: 'short' });
 
       let totVenta = 0, totUnid = 0;
-      const filas = paradas.map((p, i) => {
-        const m = metricasPed(p);
-        const cli = clientesMap.get(normCod(p.entidad));
+      const filas = paradas.map((par, i) => {
+        const cli = clientesMap.get(normCod(par.entidad));
         const tel = cli && cli.telefono ? cli.telefono : '-';
-        totVenta += m.venta;
-        totUnid += m.unidTotal;
+        totVenta += par.venta;
+        totUnid += par.unidTotal;
+        const extraAgr = par.hijos.length > 0 ? ` <em>(incl. ${par.hijos.length} agreg.)</em>` : '';
         return `<tr>
           <td class="imp-center" style="font-family:'JetBrains Mono',monospace;"><strong>${i + 1}</strong></td>
-          <td><strong style="font-family:'JetBrains Mono',monospace;">${escHtml(p.entidad)}</strong> — ${escHtml(p.nombre_cliente)}</td>
-          <td>${escHtml(p.direccion_cliente)}</td>
+          <td><strong style="font-family:'JetBrains Mono',monospace;">${escHtml(par.entidad)}</strong> — ${escHtml(par.nombre_cliente)}${extraAgr}</td>
+          <td>${escHtml(par.direccion_cliente)}</td>
           <td>${escHtml(tel)}</td>
-          <td class="imp-center" style="font-family:'JetBrains Mono',monospace;">${m.unidTotal}</td>
-          <td class="imp-num">$${fmtPesos(m.venta)}</td>
+          <td class="imp-center" style="font-family:'JetBrains Mono',monospace;">${par.unidTotal}</td>
+          <td class="imp-num">$${fmtPesos(par.venta)}</td>
           <td style="width:90px;"></td>
         </tr>`;
       }).join('');
@@ -3814,7 +4417,8 @@
       // Encabezado con logo original de EnCaja (con respaldo tipográfico)
       const fechaImp = new Date().toLocaleString('es-AR', { dateStyle: 'short', timeStyle: 'short' });
       const modTexto = etiquetaModalidad(p.modalidad).toUpperCase();
-      const tituloHoja = p.armado ? `PEDIDO ARMADO (${modTexto}) — PARA FACTURAR` : `PEDIDO PARA ARMAR (${modTexto})`;
+      const prefAgregImp = p.pedido_padre_id ? `AGREGADO DE ${escHtml(p.pedido_padre_id)} · ` : '';
+      const tituloHoja = p.armado ? `${prefAgregImp}PEDIDO ARMADO (${modTexto}) — PARA FACTURAR` : `${prefAgregImp}PEDIDO PARA ARMAR (${modTexto})`;
       const estadoHoja = `${escHtml(p.estado_admin)} · ${p.armado ? 'ARMADO' : 'PENDIENTE DE ARMAR'}`;
 
       let totalFacturar = 0;
