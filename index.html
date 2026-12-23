@@ -1134,7 +1134,7 @@
       <button id="tabBtnAdmin" class="tab" onclick="showTab('admin', this)">2. Administrador (Rentabilidad)</button>
       <button id="tabBtnArmador" class="tab" onclick="showTab('armador', this)">3. Armador (Aprobados)</button>
       <button id="tabBtnRuteo" class="tab" onclick="showTab('ruteo', this)">🗺️ Ruteo</button>
-      <button id="tabBtnConcretados" class="tab" onclick="showTab('concretados', this)">✅ Concretados</button>
+      <button id="tabBtnConcretados" class="tab" onclick="showTab('concretados', this)">✅ Entregados</button>
       <button id="tabBtnMaestros" class="tab" onclick="showTab('maestros', this)">4. Clientes y Precios (.xlsx)</button>
     </div>
 
@@ -1277,6 +1277,7 @@
               <option value="REVISAR">⚠️ Para analizar / editar</option>
               <option value="PENDIENTE">🕒 Pendientes</option>
               <option value="APROBADO">✅ Aprobados</option>
+              <option value="ENTREGADO">🚚 Entregados</option>
               <option value="RECHAZADO">❌ Rechazados</option>
             </select>
           </div>
@@ -1432,6 +1433,7 @@
               <option value="TODOS">Todos</option>
               <option value="PENDIENTE">Pendientes</option>
               <option value="APROBADO">Aprobados</option>
+              <option value="ENTREGADO">🚚 Entregados</option>
               <option value="REVISAR">Analizar / Revisar</option>
               <option value="RECHAZADO">Rechazados</option>
             </select>
@@ -1510,6 +1512,7 @@
         </div>
         <p id="metaAdminDetalle" class="hint"></p>
         <div id="metaAdminConsolidado" class="consol-box" style="display:none;"></div>
+        <div id="avisoDevAdmin" class="hint" style="display:none; margin:4px 0 8px;">🔒 Las devoluciones solo se pueden cargar cuando el pedido figura como <strong>Entregado</strong>.</div>
         <div class="table-wrap">
           <table>
             <thead>
@@ -1551,6 +1554,7 @@
             <select id="filtroArmador" onchange="renderArmador()">
               <option value="PENDIENTES">Aprobados pendientes de armar</option>
               <option value="ARMADOS">Ya armados</option>
+              <option value="ENTREGADOS">🚚 Entregados</option>
               <option value="TODOS">Todos los aprobados</option>
             </select>
           </div>
@@ -1591,12 +1595,13 @@
           </div>
         </div>
         <p id="dirArmadorDetalle" class="hint"></p>
-        <div style="margin:8px 0 10px; display:flex; gap:8px; flex-wrap:wrap; align-items:end;">
+        <div id="avisoDevArmador" class="hint" style="display:none; margin:4px 0 8px;">🔒 Las devoluciones solo se habilitan cuando el pedido figura como <strong>Entregado</strong>.</div>
+        <div id="boxArmNotaDevolucion" style="margin:8px 0 10px; display:flex; gap:8px; flex-wrap:wrap; align-items:end;">
           <div style="flex:1 1 280px;">
             <label for="armNotaDevolucion">Motivo / observación de devolución (rechazo parcial del cliente)</label>
             <input id="armNotaDevolucion" type="text" placeholder="Ej: cliente rechazó 2 bultos, mercadería rota, cerrado..." />
           </div>
-          <button type="button" class="btn-outline" onclick="guardarNotaDevolucion()">💾 Guardar observación</button>
+          <button id="btnGuardarNotaDev" type="button" class="btn-outline" onclick="guardarNotaDevolucion()">💾 Guardar observación</button>
         </div>
         <div class="table-wrap">
           <table>
@@ -1716,7 +1721,7 @@
       </div>
 
       <div class="kpis-bar">
-        <div class="kpi-card kpi-positivo"><span>Viajes concretados</span><strong id="kpiConcViajes">0</strong></div>
+        <div class="kpi-card kpi-positivo"><span>Viajes entregados</span><strong id="kpiConcViajes">0</strong></div>
         <div class="kpi-card"><span>Paradas entregadas</span><strong id="kpiConcParadas">0</strong></div>
         <div class="kpi-card"><span>Unidades entregadas</span><strong id="kpiConcUnid">0</strong></div>
         <div class="kpi-card kpi-positivo"><span>Total entregado</span><strong id="kpiConcTotal">$0.00</strong></div>
@@ -3003,7 +3008,12 @@
     function viajeEsConcretado(viajeId) {
       if (!viajeId) return false;
       const v = viajesCache.find(x => x.id === viajeId);
-      return !!(v && String(v.estado || '').toUpperCase() === 'CONCRETADO');
+      const est = String(v?.estado || '').toUpperCase();
+      return !!(v && (est === 'CONCRETADO' || est === 'ENTREGADO'));
+    }
+
+    function pedidoEsEntregado(p) {
+      return !!(p && viajeEsConcretado(p.viaje_id));
     }
 
     function obtenerAgregadosDe(pedidoPadreId, incluirRechazados = false) {
@@ -3395,7 +3405,11 @@
 
       const filtrados = propios.filter(p => {
         if (!cumpleFiltroComun(p, desde, hasta, cli, 'TODOS', 'TODOS')) return false;
-        if (est !== 'TODOS' && p.estado_admin !== est) return false;
+        if (est === 'ENTREGADO') {
+          if (!pedidoEsEntregado(p)) return false;
+        } else if (est !== 'TODOS' && p.estado_admin !== est) {
+          return false;
+        }
         return true;
       });
 
@@ -3526,7 +3540,11 @@
 
       return pedidosCache.filter(p => {
         if (!cumpleFiltroComun(p, desde, hasta, cli, falt, mod)) return false;
-        if (est !== 'TODOS' && p.estado_admin !== est) return false;
+        if (est === 'ENTREGADO') {
+          if (!pedidoEsEntregado(p)) return false;
+        } else if (est !== 'TODOS' && p.estado_admin !== est) {
+          return false;
+        }
         if (op && !String(p.operador || '').toLowerCase().includes(op)) return false;
         return true;
       });
@@ -3569,7 +3587,7 @@
           'Margen (%)': Number(m.marg.toFixed(2)),
           'Margen Consolidado (%)': Number(mc.marg.toFixed(2)),
           'Estado': p.estado_admin,
-          'Armado': p.armado ? 'ARMADO' : 'PENDIENTE'
+          'Armado': pedidoEsEntregado(p) ? 'ENTREGADO' : (p.armado ? 'ARMADO' : 'PENDIENTE')
         };
       });
 
@@ -3770,6 +3788,10 @@
         }
       }
 
+      const esEntregado = pedidoEsEntregado(p);
+      const avisoDevAdm = document.getElementById('avisoDevAdmin');
+      if (avisoDevAdm) avisoDevAdm.style.display = esEntregado ? 'none' : 'block';
+
       document.getElementById('tablaAdminDetalle').innerHTML = (p.items || []).map(it => {
         const sale = Math.max(0, calcUnid(it.cant, it.tipo, it.uxb) - calcUnid(it.faltante, it.tipo, it.uxb));
         const devUnid = Math.min(sale, calcUnid(it.devolucion, it.tipo, it.uxb));
@@ -3777,10 +3799,13 @@
         const subV = neto * num(it.precio_unit);
         const subC = neto * num(it.costo_iva);
         const marg = subV > 0 ? ((subV - subC) / subV) * 100 : 0;
+        const devInputHtml = esEntregado
+          ? `<input type="number" min="0" value="${num(it.devolucion)}" style="width:54px;" onchange="editarItemNube(${it.id}, 'devolucion', this.value)" />`
+          : `<input type="number" min="0" value="${num(it.devolucion)}" style="width:54px; opacity:0.55; cursor:not-allowed;" disabled title="Solo se pueden cargar devoluciones cuando el pedido figura como Entregado" />`;
         return `<tr>
           <td class="mono">${escHtml(it.cod)}</td><td class="col-wrap">${escHtml(it.nombre)}</td><td>${escHtml(it.tipo)}</td><td class="mono">${it.uxb}</td><td class="mono">${it.cant}</td>
           <td><input type="number" min="0" value="${it.faltante}" style="width:54px;" onchange="editarItemNube(${it.id}, 'faltante', this.value)" /></td>
-          <td><input type="number" min="0" value="${num(it.devolucion)}" style="width:54px;" onchange="editarItemNube(${it.id}, 'devolucion', this.value)" /></td>
+          <td>${devInputHtml}</td>
           <td class="mono"><strong>${neto}</strong></td><td class="mono">$${num(it.costo_iva).toFixed(2)}</td>
           <td><input type="number" step="0.0001" value="${it.precio_unit}" style="width:78px;" onchange="editarItemNube(${it.id}, 'precio_unit', this.value)" /></td>
           <td class="mono">$${subV.toFixed(2)}</td><td class="mono">${marg.toFixed(1)}%</td>
@@ -3789,6 +3814,15 @@
     }
 
     async function editarItemNube(itemId, campo, val) {
+      if (campo === 'devolucion') {
+        const ped = pedidosCache.find(p => (p.items || []).some(i => i.id === itemId));
+        if (!pedidoEsEntregado(ped)) {
+          alert('Solo se pueden cargar devoluciones cuando el pedido figura como Entregado.');
+          if (rolActivo === 'admin' && adminIdActual) abrirAdminDetalle(adminIdActual);
+          if (rolActivo === 'armador' && armadorIdActual) abrirArmadorDetalle(armadorIdActual);
+          return;
+        }
+      }
       await db.from('pedido_items').update({ [campo]: num(val) }).eq('id', itemId);
       await cargarPedidosDesdeNube();
       if (rolActivo === 'admin' && adminIdActual) abrirAdminDetalle(adminIdActual);
@@ -3853,8 +3887,9 @@
         if (rolActivo !== 'admin' && String(p.sucursal || 'CLAYPOLE').trim().toUpperCase() !== sucursalActiva) return false;
         if (p.estado_admin !== 'APROBADO') return false;
         if (!cumpleFiltroComun(p, desde, hasta, cli, falt, mod)) return false;
-        if (filtro === 'ARMADOS') return !!p.armado;
-        if (filtro === 'PENDIENTES') return !p.armado;
+        if (filtro === 'ENTREGADOS') return pedidoEsEntregado(p);
+        if (filtro === 'ARMADOS') return !!p.armado && !pedidoEsEntregado(p);
+        if (filtro === 'PENDIENTES') return !p.armado && !pedidoEsEntregado(p);
         return true;
       });
 
@@ -3890,16 +3925,30 @@
       const prefArm = p.pedido_padre_id ? `📎 AGREGADO de ${p.pedido_padre_id} — ` : '';
       document.getElementById('tituloArmadorDetalle').textContent = `${prefArm}Entidad ${p.entidad} — ${p.nombre_cliente}`;
       document.getElementById('dirArmadorDetalle').textContent = `Modalidad: ${etiquetaModalidad(p.modalidad)} | Dirección: ${p.direccion_cliente} | Fecha/Hora: ${formatoFechaHora(p)}`;
+      const esEntregado = pedidoEsEntregado(p);
+      const avisoDevArm = document.getElementById('avisoDevArmador');
+      const boxNota = document.getElementById('boxArmNotaDevolucion');
       const notaEl = document.getElementById('armNotaDevolucion');
-      if (notaEl) notaEl.value = p.nota_devolucion || '';
+      const btnNota = document.getElementById('btnGuardarNotaDev');
+      if (avisoDevArm) avisoDevArm.style.display = esEntregado ? 'none' : 'block';
+      if (boxNota) boxNota.style.display = esEntregado ? 'flex' : 'none';
+      if (notaEl) {
+        notaEl.value = p.nota_devolucion || '';
+        notaEl.disabled = !esEntregado;
+      }
+      if (btnNota) btnNota.disabled = !esEntregado;
+
       document.getElementById('tablaArmadorDetalle').innerHTML = (p.items || []).map(it => {
         const prep = Math.max(0, calcUnid(it.cant, it.tipo, it.uxb) - calcUnid(it.faltante, it.tipo, it.uxb));
         const devUnid = Math.min(prep, calcUnid(it.devolucion, it.tipo, it.uxb));
         const neto = Math.max(0, prep - devUnid);
+        const devInputHtml = esEntregado
+          ? `<input type="number" min="0" value="${num(it.devolucion)}" style="width:56px;" onchange="editarItemNube(${it.id}, 'devolucion', this.value)" />`
+          : `<input type="number" min="0" value="${num(it.devolucion)}" style="width:56px; opacity:0.55; cursor:not-allowed;" disabled title="Solo se pueden cargar devoluciones cuando el pedido figura como Entregado" />`;
         return `<tr>
           <td class="mono">${escHtml(it.cod)}</td><td class="col-wrap">${escHtml(it.nombre)}</td><td>${escHtml(it.tipo)}</td><td class="mono">${it.uxb}</td><td class="mono">${it.cant}</td>
           <td><input type="number" min="0" value="${it.faltante}" style="width:56px;" onchange="editarItemNube(${it.id}, 'faltante', this.value)" /></td>
-          <td><input type="number" min="0" value="${num(it.devolucion)}" style="width:56px;" onchange="editarItemNube(${it.id}, 'devolucion', this.value)" /></td>
+          <td>${devInputHtml}</td>
           <td class="mono"><strong>${neto} unid.</strong></td>
         </tr>`;
       }).join('');
@@ -3907,6 +3956,10 @@
 
     async function guardarNotaDevolucion() {
       if (!armadorIdActual) return;
+      const p = pedidosCache.find(x => x.id === armadorIdActual);
+      if (!pedidoEsEntregado(p)) {
+        return alert('Solo se pueden cargar observaciones de devolución cuando el pedido figura como Entregado.');
+      }
       const nota = String(document.getElementById('armNotaDevolucion')?.value || '').trim();
       const { error } = await db.from('pedidos').update({ nota_devolucion: nota }).eq('id', armadorIdActual);
       if (error) return alert('Error guardando observación de devolución: ' + error.message);
@@ -4056,7 +4109,7 @@
       if (!tbody || !selLoc || !selDest) return;
 
       const fechaSel = document.getElementById('rutFecha').value || hoyLocalIso();
-      const viajesDelDia = viajesCache.filter(v => (v.estado || 'ABIERTO') !== 'CONCRETADO' && (!v.fecha || v.fecha === fechaSel));
+      const viajesDelDia = viajesCache.filter(v => !['CONCRETADO', 'ENTREGADO'].includes(String(v.estado || 'ABIERTO').toUpperCase()) && (!v.fecha || v.fecha === fechaSel));
       const aprobados = obtenerPedidosAprobadosParaRuteo();
       const idsAprob = new Set(aprobados.map(p => p.id));
 
@@ -4177,7 +4230,7 @@
             <button type="button" class="btn-outline" style="padding:5px 9px; font-size:0.78rem;" onclick="imprimirHojaRuta('${escHtml(v.id)}')">🖨️ Hoja de Ruta</button>
             <button type="button" class="btn-success" style="padding:5px 9px; font-size:0.78rem;" onclick="copiarRutaWhatsapp('${escHtml(v.id)}')">📋 WhatsApp</button>
             <button type="button" class="btn-dark" style="padding:5px 9px; font-size:0.78rem;" onclick="abrirGoogleMapsViaje('${escHtml(v.id)}')">🗺️ Google Maps</button>
-            ${paradas.length ? `<button type="button" class="btn-primary" style="padding:5px 9px; font-size:0.78rem;" onclick="marcarViajeConcretado('${escHtml(v.id)}')">✅ Concretar viaje</button>` : ''}
+            ${paradas.length ? `<button type="button" class="btn-primary" style="padding:5px 9px; font-size:0.78rem;" onclick="marcarViajeConcretado('${escHtml(v.id)}')">✅ Marcar entregado</button>` : ''}
           </div>
         </div>`;
       };
@@ -4217,7 +4270,7 @@
             <button type="button" class="btn-outline" style="padding:5px 9px; font-size:0.78rem;" onclick="imprimirHojaRuta('${escHtml(v.id)}')">🖨️ Hoja de Ruta</button>
             <button type="button" class="btn-success" style="padding:5px 9px; font-size:0.78rem;" onclick="copiarRutaWhatsapp('${escHtml(v.id)}')">📋 WhatsApp</button>
             <button type="button" class="btn-dark" style="padding:5px 9px; font-size:0.78rem;" onclick="abrirGoogleMapsViaje('${escHtml(v.id)}')">🗺️ Google Maps</button>
-            ${paradas.length ? `<button type="button" class="btn-primary" style="padding:5px 9px; font-size:0.78rem;" onclick="marcarViajeConcretado('${escHtml(v.id)}')">✅ Concretar viaje</button>` : ''}
+            ${paradas.length ? `<button type="button" class="btn-primary" style="padding:5px 9px; font-size:0.78rem;" onclick="marcarViajeConcretado('${escHtml(v.id)}')">✅ Marcar entregado</button>` : ''}
           </div>` : '';
 
         return `<div class="viaje-card" style="border-left-color:${col};">
@@ -4352,7 +4405,7 @@
       const v = viajesCache.find(x => x.id === viajeId);
       if (!v) return;
       const paradas = agruparParadasPorViaje(viajeId);
-      if (!confirm(`¿Marcar el viaje "${v.vehiculo}" (${paradas.length} paradas) como CONCRETADO?\nPasará al historial en la pestaña "✅ Concretados".`)) return;
+      if (!confirm(`¿Marcar el viaje "${v.vehiculo}" (${paradas.length} paradas) como ENTREGADO?\nPasará al historial en la pestaña "✅ Entregados".`)) return;
 
       const { error } = await db.from('viajes').update({ estado: 'CONCRETADO' }).eq('id', viajeId);
       if (error) return alert('Error cerrando viaje: ' + error.message);
@@ -4385,7 +4438,7 @@
       const qCli = (document.getElementById('concFiltroCliente')?.value || '').trim().toLowerCase();
 
       return viajesCache.filter(v => {
-        if (String(v.estado || '').toUpperCase() !== 'CONCRETADO') return false;
+        if (!['CONCRETADO', 'ENTREGADO'].includes(String(v.estado || '').toUpperCase())) return false;
         if (rolActivo !== 'admin') {
           const pedsViaje = pedidosCache.filter(p => p.viaje_id === v.id);
           const tieneDeMiSuc = pedsViaje.some(p => String(p.sucursal || 'CLAYPOLE').trim().toUpperCase() === sucursalActiva);
@@ -4432,7 +4485,7 @@
           <td class="mono">${paradas.length}</td>
           <td class="mono">${vUnid}</td>
           <td class="mono">$${fmtPesos(vVenta)}</td>
-          <td><span class="badge ok">✅ CONCRETADO</span></td>
+          <td><span class="badge ok">✅ ENTREGADO</span></td>
           <td style="display:flex; gap:6px; flex-wrap:wrap;">
             <button type="button" class="btn-primary" style="padding:4px 9px; font-size:0.78rem;" onclick="abrirConcretadoDetalle('${escHtml(v.id)}')">👁️ Paradas</button>
             <button type="button" class="btn-outline" style="padding:4px 9px; font-size:0.78rem;" onclick="imprimirHojaRuta('${escHtml(v.id)}')">🖨️ Ruta</button>
@@ -4447,7 +4500,7 @@
 
       tbody.innerHTML = filas.length
         ? filas.join('')
-        : '<tr><td colspan="9" style="text-align:center; color:#71717a;">Todavía no hay repartos concretados con esos filtros.</td></tr>';
+        : '<tr><td colspan="9" style="text-align:center; color:#71717a;">Todavía no hay repartos entregados con esos filtros.</td></tr>';
     }
 
     function abrirConcretadoDetalle(viajeId) {
@@ -4459,7 +4512,7 @@
       const totVenta = paradas.reduce((acc, p) => acc + p.venta, 0);
 
       document.getElementById('boxConcDetalle').classList.add('show');
-      document.getElementById('tituloConcDetalle').textContent = `Viaje ${v.vehiculo} (${v.fecha || ''}) — CONCRETADO`;
+      document.getElementById('tituloConcDetalle').textContent = `Viaje ${v.vehiculo} (${v.fecha || ''}) — ENTREGADO`;
       document.getElementById('metaConcDetalle').textContent =
         `Chofer: ${v.chofer || '-'} | Zona: ${v.zona || '-'} | Paradas: ${paradas.length} | Unidades: ${totUnid} | Total entregado: $${fmtPesos(totVenta)}`;
 
@@ -4486,7 +4539,7 @@
 
     function exportarConcretadosExcel() {
       const lista = obtenerViajesConcretadosFiltrados();
-      if (!lista.length) return alert('No hay repartos concretados filtrados para exportar.');
+      if (!lista.length) return alert('No hay repartos entregados filtrados para exportar.');
 
       const filasViajes = [];
       const filasParadas = [];
@@ -4504,7 +4557,7 @@
           'Paradas': paradas.length,
           'Unidades': totUnid,
           'Total ($)': Number(totVenta.toFixed(2)),
-          'Estado': 'CONCRETADO'
+          'Estado': 'ENTREGADO'
         });
         paradas.forEach((par, i) => {
           filasParadas.push({
@@ -4523,9 +4576,9 @@
       });
 
       const wb = XLSX.utils.book_new();
-      XLSX.utils.book_append_sheet(wb, XLSX.utils.json_to_sheet(filasViajes), 'Viajes_Concretados');
+      XLSX.utils.book_append_sheet(wb, XLSX.utils.json_to_sheet(filasViajes), 'Viajes_Entregados');
       XLSX.utils.book_append_sheet(wb, XLSX.utils.json_to_sheet(filasParadas), 'Paradas_Entregadas');
-      XLSX.writeFile(wb, `EnCaja_Repartos_Concretados_${hoyLocalIso()}.xlsx`);
+      XLSX.writeFile(wb, `EnCaja_Repartos_Entregados_${hoyLocalIso()}.xlsx`);
     }
 
     async function borrarViaje(viajeId) {
