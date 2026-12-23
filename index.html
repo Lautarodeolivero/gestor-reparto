@@ -4686,50 +4686,12 @@
       const img = area.querySelector('.imp-logo');
       const logoWrap = area.querySelector('.imp-brand-logo-wrap');
       const fallback = area.querySelector('.imp-brand-fallback');
-      let yaImprimio = false;
-      let timerFallback = null;
 
-      const mostrarFallback = () => {
+      if (!img || (img.complete && img.naturalWidth === 0)) {
         if (logoWrap) logoWrap.style.display = 'none';
         if (fallback) fallback.style.display = 'flex';
-      };
-
-      const lanzar = () => {
-        if (yaImprimio) return;
-        yaImprimio = true;
-        if (timerFallback) {
-          clearTimeout(timerFallback);
-          timerFallback = null;
-        }
-        window.print();
-      };
-
-      if (!img) {
-        mostrarFallback();
-        lanzar();
-        return;
       }
-
-      if (img.complete) {
-        if (img.naturalWidth === 0) {
-          mostrarFallback();
-        }
-        lanzar();
-        return;
-      }
-
-      timerFallback = setTimeout(lanzar, 2000);
-      img.onload = () => {
-        if (typeof img.decode === 'function') {
-          img.decode().catch(() => {}).then(lanzar);
-        } else {
-          lanzar();
-        }
-      };
-      img.onerror = () => {
-        mostrarFallback();
-        lanzar();
-      };
+      window.print();
     }
 
     function imprimirHojaRuta(viajeId) {
@@ -5026,6 +4988,7 @@
       });
     }
 
+    (new Image()).src = window.CONFIG_LOGO_PRINT || 'logo-encaja-print.png';
     iniciar();
   </script>
 </body>
