@@ -1190,6 +1190,10 @@
         <div style="padding-top:20px;">
           <button type="button" class="btn-outline" style="width:100%;" onclick="toggleNuevoCliente()">+ Cliente nuevo</button>
         </div>
+        <div style="grid-column: 1 / -1;">
+          <label for="pedNotaEntrega">Notas de entrega (opcional — visible para Armador, Hoja de Ruta y Chofer)</label>
+          <input id="pedNotaEntrega" type="text" maxlength="200" placeholder="Ej: Recibe de 9 a 13 hs, paga efectivo contra entrega, llamar al llegar..." />
+        </div>
       </div>
 
       <div id="boxNuevoCliente" class="new-client-box">
@@ -1419,6 +1423,14 @@
             <label>Vendedor / Operador</label>
             <input id="adminFiltroOperador" type="text" placeholder="Ej: Claudio" oninput="renderAdmin()" />
           </div>
+          <div id="wrapAdminFiltroSucursal">
+            <label>Sucursal</label>
+            <select id="adminFiltroSucursal" onchange="renderAdmin()">
+              <option value="TODAS">Todas</option>
+              <option value="CLAYPOLE">CLAYPOLE</option>
+              <option value="SOLANO">SOLANO</option>
+            </select>
+          </div>
           <div>
             <label>Modalidad</label>
             <select id="adminFiltroModalidad" onchange="renderAdmin()">
@@ -1511,8 +1523,16 @@
           </div>
         </div>
         <p id="metaAdminDetalle" class="hint"></p>
+        <p id="trazaAdminDetalle" class="hint" style="margin:2px 0 8px; font-size:0.76rem;"></p>
         <div id="metaAdminConsolidado" class="consol-box" style="display:none;"></div>
         <div id="avisoDevAdmin" class="hint" style="display:none; margin:4px 0 8px;">🔒 Las devoluciones solo se pueden cargar cuando el pedido figura como <strong>Entregado</strong>.</div>
+        <div id="boxAdminNotaDevolucion" style="margin:8px 0 10px; display:none; gap:8px; flex-wrap:wrap; align-items:end;">
+          <div style="flex:1 1 280px;">
+            <label for="adminNotaDevolucion">Motivo / observación de devolución (rechazo parcial del cliente)</label>
+            <input id="adminNotaDevolucion" type="text" placeholder="Ej: cliente rechazó 2 bultos, mercadería rota, cerrado..." />
+          </div>
+          <button id="btnGuardarNotaDevAdmin" type="button" class="btn-outline" onclick="guardarNotaDevolucionAdmin()">💾 Guardar observación</button>
+        </div>
         <div class="table-wrap">
           <table>
             <thead>
@@ -1587,8 +1607,8 @@
         <div style="display:flex; justify-content:space-between; flex-wrap:wrap; gap:8px; align-items:center;">
           <h3 id="tituloArmadorDetalle" style="margin:0;"></h3>
           <div style="display:flex; gap:8px; flex-wrap:wrap;">
-            <button type="button" class="btn-success" onclick="marcarArmadoNube(true)">✅ Marcar ARMADO</button>
-            <button type="button" class="btn-outline" onclick="marcarArmadoNube(false)">⏳ Dejar pendiente</button>
+            <button id="btnMarcarArmado" type="button" class="btn-success" onclick="marcarArmadoNube(true)">✅ Marcar ARMADO</button>
+            <button id="btnDejarPendiente" type="button" class="btn-outline" onclick="marcarArmadoNube(false)">⏳ Dejar pendiente</button>
             <button id="btnImprimirArmador" type="button" class="btn-dark" onclick="imprimirPedido(armadorIdActual)">🖨️ Imprimir Pedido</button>
             <button type="button" class="btn-primary" onclick="copiarAvisoArmador()">📋 Copiar faltantes WhatsApp</button>
             <button type="button" class="btn-secondary" onclick="cerrarDetallesPopup()">✕ Cerrar</button>
@@ -1622,6 +1642,14 @@
           <div>
             <label>Fecha de Reparto</label>
             <input id="rutFecha" type="date" onchange="renderRuteo()" />
+          </div>
+          <div id="wrapRutFiltroSucursal" style="display:none;">
+            <label>Sucursal</label>
+            <select id="rutFiltroSucursal" onchange="renderRuteo()">
+              <option value="TODAS">Todas</option>
+              <option value="CLAYPOLE">CLAYPOLE</option>
+              <option value="SOLANO">SOLANO</option>
+            </select>
           </div>
           <div>
             <label>Filtrar por Localidad</label>
@@ -1703,6 +1731,14 @@
           <div>
             <label>Hasta fecha</label>
             <input id="concFechaHasta" type="date" onchange="renderConcretados()" />
+          </div>
+          <div id="wrapConcFiltroSucursal" style="display:none;">
+            <label>Sucursal</label>
+            <select id="concFiltroSucursal" onchange="renderConcretados()">
+              <option value="TODAS">Todas</option>
+              <option value="CLAYPOLE">CLAYPOLE</option>
+              <option value="SOLANO">SOLANO</option>
+            </select>
           </div>
           <div>
             <label>Vehículo / Chofer / Zona</label>
@@ -1913,12 +1949,83 @@
     let sucursalesMap = new Map();
     let cargandoMaestros = false;
     let timerOcultarBarra = null;
+    let timerAutoRefresh = null;
 
     let mapaRuteo = null;
     let capaMarkersRuteo = null;
 
     function normCod(v) {
       return String(v ?? '').trim();
+    }
+
+    function normSucursal(v) {
+      const s = String(v || 'CLAYPOLE').trim().toUpperCase();
+      return s || 'CLAYPOLE';
+    }
+
+    function fmtFechaHoraCorta(isoStr) {
+      if (!isoStr) return '';
+      const d = new Date(isoStr);
+      if (Number.isNaN(d.getTime())) return '';
+      const dd = String(d.getDate()).padStart(2, '0');
+      const mm = String(d.getMonth() + 1).padStart(2, '0');
+      const hh = String(d.getHours()).padStart(2, '0');
+      const mi = String(d.getMinutes()).padStart(2, '0');
+      return `${dd}/${mm} ${hh}:${mi}`;
+    }
+
+    function actualizarOpcionesSucursales() {
+      const base = new Set(['CLAYPOLE', 'SOLANO']);
+      sucursalesMap.forEach((_, k) => { if (k) base.add(k); });
+      pedidosCache.forEach(p => { if (p.sucursal) base.add(normSucursal(p.sucursal)); });
+      const ordenadas = Array.from(base).sort();
+      ['adminFiltroSucursal', 'rutFiltroSucursal', 'concFiltroSucursal'].forEach(selId => {
+        const sel = document.getElementById(selId);
+        if (!sel) return;
+        const valAct = sel.value || 'TODAS';
+        sel.innerHTML = '<option value="TODAS">Todas</option>' +
+          ordenadas.map(s => `<option value="${escHtml(s)}" ${s === valAct ? 'selected' : ''}>${escHtml(s)}</option>`).join('');
+      });
+    }
+
+    function actualizarBadgesPestanas() {
+      const tabAdmin = document.getElementById('tabBtnAdmin');
+      if (tabAdmin) {
+        const pendAdmin = pedidosCache.filter(p => p.estado_admin === 'PENDIENTE').length;
+        tabAdmin.textContent = pendAdmin > 0
+          ? `2. Administrador (${pendAdmin})`
+          : '2. Administrador (Rentabilidad)';
+      }
+      const tabArm = document.getElementById('tabBtnArmador');
+      if (tabArm) {
+        const pendArm = pedidosCache.filter(p => {
+          if (rolActivo !== 'admin' && normSucursal(p.sucursal) !== sucursalActiva) return false;
+          return p.estado_admin === 'APROBADO' && !p.armado && !pedidoEsEntregado(p);
+        }).length;
+        tabArm.textContent = pendArm > 0
+          ? `3. Armador (${pendArm})`
+          : '3. Armador (Aprobados)';
+      }
+    }
+
+    function iniciarAutoRefresh() {
+      detenerAutoRefresh();
+      timerAutoRefresh = setInterval(async () => {
+        if (!rolActivo || document.hidden) return;
+        if (document.querySelector('.box-panel.show, .modal-backdrop.show')) return;
+        const tag = document.activeElement?.tagName;
+        if (tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT') return;
+        try {
+          await Promise.all([cargarPedidosDesdeNube(), cargarViajesDesdeNube()]);
+        } catch (_) {}
+      }, 60000);
+    }
+
+    function detenerAutoRefresh() {
+      if (timerAutoRefresh) {
+        clearInterval(timerAutoRefresh);
+        timerAutoRefresh = null;
+      }
     }
 
     function normModalidad(v) {
@@ -2218,6 +2325,13 @@
         showTab('admin', tabAdmin);
       }
 
+      const wRutSuc = document.getElementById('wrapRutFiltroSucursal');
+      const wConcSuc = document.getElementById('wrapConcFiltroSucursal');
+      if (wRutSuc) wRutSuc.style.display = rolActivo === 'admin' ? '' : 'none';
+      if (wConcSuc) wConcSuc.style.display = rolActivo === 'admin' ? '' : 'none';
+      actualizarOpcionesSucursales();
+      iniciarAutoRefresh();
+
       mostrarBarraCarga('loading', '⏳ Cargando artículos, clientes, pedidos y viajes desde Supabase...');
       cargandoMaestros = true;
       filtrarSelectorArticulo();
@@ -2297,6 +2411,7 @@
     }
 
     async function cerrarSesion() {
+      detenerAutoRefresh();
       await db.auth.signOut();
       cerrarModalClave();
       cerrarDetallesPopup();
@@ -3176,6 +3291,8 @@
       pedidoEditandoId = null;
       pedidoPadreSeleccionado = null;
       pedidoItems = [];
+      const notaEntElReset = document.getElementById('pedNotaEntrega');
+      if (notaEntElReset) notaEntElReset.value = '';
       actualizarBannerEdicion();
       limpiarPedido();
     }
@@ -3197,6 +3314,8 @@
       document.getElementById('cliDireccion').value = p.direccion_cliente || '';
       document.getElementById('pedOperador').value = p.operador || usuarioActivo || '';
       document.getElementById('pedModalidad').value = normModalidad(p.modalidad);
+      const notaEntEl = document.getElementById('pedNotaEntrega');
+      if (notaEntEl) notaEntEl.value = p.nota_entrega || '';
       actualizarTextoModalidadPedido();
 
       pedidoItems = (p.items || []).map(it => ({
@@ -3224,6 +3343,7 @@
       const dirCliente = String(document.getElementById('cliDireccion').value || '').trim() || '-';
       const operador = String(document.getElementById('pedOperador').value || usuarioActivo || '').trim() || '-';
       const modalidad = normModalidad(document.getElementById('pedModalidad')?.value);
+      const notaEntrega = String(document.getElementById('pedNotaEntrega')?.value || '').trim() || null;
       const hora = new Date().toTimeString().slice(0, 5);
 
       const esEdicion = !!pedidoEditandoId;
@@ -3245,6 +3365,7 @@
           direccion_cliente: dirCliente,
           operador,
           modalidad,
+          nota_entrega: notaEntrega,
           estado_admin: 'PENDIENTE',
           armado: false
         }).eq('id', id);
@@ -3255,7 +3376,7 @@
       } else {
         const payloadNuevo = {
           id, hora, entidad, nombre_cliente: nombreCliente, direccion_cliente: dirCliente,
-          operador, modalidad, estado_admin: 'PENDIENTE', armado: false,
+          operador, modalidad, nota_entrega: notaEntrega, estado_admin: 'PENDIENTE', armado: false,
           pedido_padre_id: esAgregado ? pedidoPadreSeleccionado : null,
           sucursal: sucursalActiva
         };
@@ -3296,6 +3417,8 @@
       pedidoEditandoId = null;
       pedidoPadreSeleccionado = null;
       pedidoItems = [];
+      const notaEntElReset = document.getElementById('pedNotaEntrega');
+      if (notaEntElReset) notaEntElReset.value = '';
       actualizarBannerEdicion();
       renderPedidoEquipo();
       await cargarPedidosDesdeNube();
@@ -3321,6 +3444,8 @@
       pedidoPadreSeleccionado = null;
       document.getElementById('cliEntidad').value = '';
       document.getElementById('pedModalidad').value = 'REPARTO';
+      const notaEntEl = document.getElementById('pedNotaEntrega');
+      if (notaEntEl) notaEntEl.value = '';
       actualizarTextoModalidadPedido();
       buscarCliente();
       alCambiarParametros();
@@ -3338,6 +3463,8 @@
         mapItems.get(it.pedido_id).push(it);
       });
       pedidosCache = peds.map(p => ({ ...p, modalidad: normModalidad(p.modalidad), items: mapItems.get(p.id) || [] }));
+      actualizarOpcionesSucursales();
+      actualizarBadgesPestanas();
       actualizarSelectorAgregado();
       renderMisPedidos();
       renderAdmin();
@@ -3353,6 +3480,7 @@
         return;
       }
       viajesCache = data || [];
+      actualizarBadgesPestanas();
       renderRuteo();
       renderConcretados();
     }
@@ -3534,11 +3662,13 @@
       const hasta = document.getElementById('adminFechaHasta').value;
       const cli = document.getElementById('adminFiltroCliente').value.trim();
       const op = document.getElementById('adminFiltroOperador').value.trim().toLowerCase();
+      const suc = document.getElementById('adminFiltroSucursal')?.value || 'TODAS';
       const mod = document.getElementById('adminFiltroModalidad').value;
       const est = document.getElementById('filtroEstadoAdmin').value;
       const falt = document.getElementById('adminFiltroFaltantes').value;
 
       return pedidosCache.filter(p => {
+        if (suc !== 'TODAS' && normSucursal(p.sucursal) !== suc) return false;
         if (!cumpleFiltroComun(p, desde, hasta, cli, falt, mod)) return false;
         if (est === 'ENTREGADO') {
           if (!pedidoEsEntregado(p)) return false;
@@ -3555,6 +3685,8 @@
       document.getElementById('adminFechaHasta').value = '';
       document.getElementById('adminFiltroCliente').value = '';
       document.getElementById('adminFiltroOperador').value = '';
+      const selSuc = document.getElementById('adminFiltroSucursal');
+      if (selSuc) selSuc.value = 'TODAS';
       document.getElementById('adminFiltroModalidad').value = 'TODOS';
       document.getElementById('filtroEstadoAdmin').value = 'TODOS';
       document.getElementById('adminFiltroFaltantes').value = 'TODOS';
@@ -3572,6 +3704,7 @@
         return {
           'Fecha / Hora': formatoFechaHora(p),
           'ID Pedido': p.id,
+          'Sucursal': normSucursal(p.sucursal),
           'Vínculo': p.pedido_padre_id ? `Agregado de ${p.pedido_padre_id}` : (mc.cantAgregados > 0 ? `Principal (+${mc.cantAgregados} agreg.)` : 'Principal'),
           'Modalidad': etiquetaModalidad(p.modalidad),
           'ENTIDAD': p.entidad,
@@ -3587,7 +3720,8 @@
           'Margen (%)': Number(m.marg.toFixed(2)),
           'Margen Consolidado (%)': Number(mc.marg.toFixed(2)),
           'Estado': p.estado_admin,
-          'Armado': pedidoEsEntregado(p) ? 'ENTREGADO' : (p.armado ? 'ARMADO' : 'PENDIENTE')
+          'Armado': pedidoEsEntregado(p) ? 'ENTREGADO' : (p.armado ? 'ARMADO' : 'PENDIENTE'),
+          'Motivo Devolución': p.nota_devolucion || ''
         };
       });
 
@@ -3602,6 +3736,7 @@
           const marg = subV > 0 ? ((subV - subC) / subV) * 100 : 0;
           filasDetalle.push({
             'Fecha / Hora': formatoFechaHora(p),
+            'Sucursal': normSucursal(p.sucursal),
             'Operador': p.operador || '-',
             'Modalidad': etiquetaModalidad(p.modalidad),
             'ENTIDAD': p.entidad,
@@ -3761,7 +3896,19 @@
       document.getElementById('boxAdminDetalle').classList.add('show');
       const prefTit = p.pedido_padre_id ? `📎 AGREGADO (${p.id} de ${p.pedido_padre_id}) — ` : '';
       document.getElementById('tituloAdminDetalle').textContent = `${prefTit}Entidad ${p.entidad} — ${p.nombre_cliente} (${formatoFechaHora(p)})`;
-      document.getElementById('metaAdminDetalle').textContent = `📍 Dirección: ${p.direccion_cliente || '-'} | Modalidad: ${etiquetaModalidad(p.modalidad)} | Venta: $${m.venta.toFixed(2)} | Costo: $${m.costo.toFixed(2)} | Ganancia: $${m.gan.toFixed(2)} | Margen individual: ${m.marg.toFixed(2)}%`;
+      const notaEntTxt = p.nota_entrega ? ` | 📝 Entrega: ${p.nota_entrega}` : '';
+      document.getElementById('metaAdminDetalle').textContent = `📍 Dirección: ${p.direccion_cliente || '-'} | Sucursal: ${normSucursal(p.sucursal)} | Modalidad: ${etiquetaModalidad(p.modalidad)}${notaEntTxt} | Venta: $${m.venta.toFixed(2)} | Costo: $${m.costo.toFixed(2)} | Ganancia: $${m.gan.toFixed(2)} | Margen individual: ${m.marg.toFixed(2)}%`;
+
+      const trazaEl = document.getElementById('trazaAdminDetalle');
+      if (trazaEl) {
+        const vObj = p.viaje_id ? viajesCache.find(x => x.id === p.viaje_id) : null;
+        const pasos = [`Cargó: ${p.operador || '-'} (${formatoFechaHora(p)})`];
+        if (p.aprobado_por) pasos.push(`Aprobó: ${p.aprobado_por}${p.aprobado_en ? ' (' + fmtFechaHoraCorta(p.aprobado_en) + ')' : ''}`);
+        if (p.armado_por) pasos.push(`Armó: ${p.armado_por}${p.armado_en ? ' (' + fmtFechaHoraCorta(p.armado_en) + ')' : ''}`);
+        if (vObj && vObj.entregado_por) pasos.push(`Entregó: ${vObj.entregado_por}${vObj.entregado_en ? ' (' + fmtFechaHoraCorta(vObj.entregado_en) + ')' : ''}`);
+        if (p.devolucion_por) pasos.push(`Devolución: ${p.devolucion_por}${p.devolucion_en ? ' (' + fmtFechaHoraCorta(p.devolucion_en) + ')' : ''}`);
+        trazaEl.textContent = '🕒 Trazabilidad: ' + pasos.join(' · ');
+      }
 
       const boxConsol = document.getElementById('metaAdminConsolidado');
       if (boxConsol) {
@@ -3791,6 +3938,15 @@
       const esEntregado = pedidoEsEntregado(p);
       const avisoDevAdm = document.getElementById('avisoDevAdmin');
       if (avisoDevAdm) avisoDevAdm.style.display = esEntregado ? 'none' : 'block';
+      const boxNotaAdm = document.getElementById('boxAdminNotaDevolucion');
+      const notaAdmEl = document.getElementById('adminNotaDevolucion');
+      const btnNotaAdm = document.getElementById('btnGuardarNotaDevAdmin');
+      if (boxNotaAdm) boxNotaAdm.style.display = (esEntregado || p.nota_devolucion) ? 'flex' : 'none';
+      if (notaAdmEl) {
+        notaAdmEl.value = p.nota_devolucion || '';
+        notaAdmEl.disabled = !esEntregado;
+      }
+      if (btnNotaAdm) btnNotaAdm.disabled = !esEntregado;
 
       document.getElementById('tablaAdminDetalle').innerHTML = (p.items || []).map(it => {
         const sale = Math.max(0, calcUnid(it.cant, it.tipo, it.uxb) - calcUnid(it.faltante, it.tipo, it.uxb));
@@ -3814,8 +3970,8 @@
     }
 
     async function editarItemNube(itemId, campo, val) {
+      const ped = pedidosCache.find(p => (p.items || []).some(i => i.id === itemId));
       if (campo === 'devolucion') {
-        const ped = pedidosCache.find(p => (p.items || []).some(i => i.id === itemId));
         if (!pedidoEsEntregado(ped)) {
           alert('Solo se pueden cargar devoluciones cuando el pedido figura como Entregado.');
           if (rolActivo === 'admin' && adminIdActual) abrirAdminDetalle(adminIdActual);
@@ -3823,15 +3979,49 @@
           return;
         }
       }
+      if (campo === 'faltante' && rolActivo === 'armador' && pedidoEsEntregado(ped)) {
+        alert('El pedido ya figura como Entregado; no se puede modificar el faltante.');
+        if (armadorIdActual) abrirArmadorDetalle(armadorIdActual);
+        return;
+      }
       await db.from('pedido_items').update({ [campo]: num(val) }).eq('id', itemId);
+      if (campo === 'devolucion' && ped) {
+        await db.from('pedidos').update({
+          devolucion_por: usuarioActivo || null,
+          devolucion_en: new Date().toISOString()
+        }).eq('id', ped.id);
+      }
       await cargarPedidosDesdeNube();
       if (rolActivo === 'admin' && adminIdActual) abrirAdminDetalle(adminIdActual);
       if (rolActivo === 'armador' && armadorIdActual) abrirArmadorDetalle(armadorIdActual);
     }
 
+    async function guardarNotaDevolucionAdmin() {
+      if (!adminIdActual) return;
+      const p = pedidosCache.find(x => x.id === adminIdActual);
+      if (!pedidoEsEntregado(p)) {
+        return alert('Solo se pueden cargar observaciones de devolución cuando el pedido figura como Entregado.');
+      }
+      const nota = String(document.getElementById('adminNotaDevolucion')?.value || '').trim();
+      const { error } = await db.from('pedidos').update({
+        nota_devolucion: nota,
+        devolucion_por: usuarioActivo || null,
+        devolucion_en: new Date().toISOString()
+      }).eq('id', adminIdActual);
+      if (error) return alert('Error guardando observación de devolución: ' + error.message);
+      await cargarPedidosDesdeNube();
+      abrirAdminDetalle(adminIdActual);
+      alert('Observación de devolución guardada ✓');
+    }
+
     async function cambiarEstadoPedido(nuevoEstado) {
       if (!adminIdActual) return;
-      await db.from('pedidos').update({ estado_admin: nuevoEstado }).eq('id', adminIdActual);
+      const payload = { estado_admin: nuevoEstado };
+      if (nuevoEstado === 'APROBADO') {
+        payload.aprobado_por = usuarioActivo || null;
+        payload.aprobado_en = new Date().toISOString();
+      }
+      await db.from('pedidos').update(payload).eq('id', adminIdActual);
       await cargarPedidosDesdeNube();
       abrirAdminDetalle(adminIdActual);
     }
@@ -3924,8 +4114,19 @@
       document.getElementById('boxArmadorDetalle').classList.add('show');
       const prefArm = p.pedido_padre_id ? `📎 AGREGADO de ${p.pedido_padre_id} — ` : '';
       document.getElementById('tituloArmadorDetalle').textContent = `${prefArm}Entidad ${p.entidad} — ${p.nombre_cliente}`;
-      document.getElementById('dirArmadorDetalle').textContent = `Modalidad: ${etiquetaModalidad(p.modalidad)} | Dirección: ${p.direccion_cliente} | Fecha/Hora: ${formatoFechaHora(p)}`;
+      const notaEntArm = p.nota_entrega ? ` | 📝 Nota entrega: ${p.nota_entrega}` : '';
+      document.getElementById('dirArmadorDetalle').textContent = `Modalidad: ${etiquetaModalidad(p.modalidad)} | Dirección: ${p.direccion_cliente} | Fecha/Hora: ${formatoFechaHora(p)}${notaEntArm}`;
       const esEntregado = pedidoEsEntregado(p);
+      const btnArmSi = document.getElementById('btnMarcarArmado');
+      const btnArmNo = document.getElementById('btnDejarPendiente');
+      if (btnArmSi) {
+        btnArmSi.disabled = esEntregado;
+        btnArmSi.title = esEntregado ? 'El pedido ya figura como Entregado' : '';
+      }
+      if (btnArmNo) {
+        btnArmNo.disabled = esEntregado;
+        btnArmNo.title = esEntregado ? 'El pedido ya figura como Entregado' : '';
+      }
       const avisoDevArm = document.getElementById('avisoDevArmador');
       const boxNota = document.getElementById('boxArmNotaDevolucion');
       const notaEl = document.getElementById('armNotaDevolucion');
@@ -3942,12 +4143,15 @@
         const prep = Math.max(0, calcUnid(it.cant, it.tipo, it.uxb) - calcUnid(it.faltante, it.tipo, it.uxb));
         const devUnid = Math.min(prep, calcUnid(it.devolucion, it.tipo, it.uxb));
         const neto = Math.max(0, prep - devUnid);
+        const faltInputHtml = esEntregado
+          ? `<input type="number" min="0" value="${it.faltante}" style="width:56px; opacity:0.55; cursor:not-allowed;" disabled title="El pedido ya figura como Entregado; no se puede modificar el faltante" />`
+          : `<input type="number" min="0" value="${it.faltante}" style="width:56px;" onchange="editarItemNube(${it.id}, 'faltante', this.value)" />`;
         const devInputHtml = esEntregado
           ? `<input type="number" min="0" value="${num(it.devolucion)}" style="width:56px;" onchange="editarItemNube(${it.id}, 'devolucion', this.value)" />`
           : `<input type="number" min="0" value="${num(it.devolucion)}" style="width:56px; opacity:0.55; cursor:not-allowed;" disabled title="Solo se pueden cargar devoluciones cuando el pedido figura como Entregado" />`;
         return `<tr>
           <td class="mono">${escHtml(it.cod)}</td><td class="col-wrap">${escHtml(it.nombre)}</td><td>${escHtml(it.tipo)}</td><td class="mono">${it.uxb}</td><td class="mono">${it.cant}</td>
-          <td><input type="number" min="0" value="${it.faltante}" style="width:56px;" onchange="editarItemNube(${it.id}, 'faltante', this.value)" /></td>
+          <td>${faltInputHtml}</td>
           <td>${devInputHtml}</td>
           <td class="mono"><strong>${neto} unid.</strong></td>
         </tr>`;
@@ -3961,7 +4165,11 @@
         return alert('Solo se pueden cargar observaciones de devolución cuando el pedido figura como Entregado.');
       }
       const nota = String(document.getElementById('armNotaDevolucion')?.value || '').trim();
-      const { error } = await db.from('pedidos').update({ nota_devolucion: nota }).eq('id', armadorIdActual);
+      const { error } = await db.from('pedidos').update({
+        nota_devolucion: nota,
+        devolucion_por: usuarioActivo || null,
+        devolucion_en: new Date().toISOString()
+      }).eq('id', armadorIdActual);
       if (error) return alert('Error guardando observación de devolución: ' + error.message);
       await cargarPedidosDesdeNube();
       abrirArmadorDetalle(armadorIdActual);
@@ -3970,7 +4178,15 @@
 
     async function marcarArmadoNube(estadoArmado) {
       if (!armadorIdActual) return;
-      await db.from('pedidos').update({ armado: estadoArmado }).eq('id', armadorIdActual);
+      const p = pedidosCache.find(x => x.id === armadorIdActual);
+      if (pedidoEsEntregado(p)) {
+        return alert('El pedido ya figura como Entregado; no se puede cambiar el estado de armado.');
+      }
+      await db.from('pedidos').update({
+        armado: estadoArmado,
+        armado_por: estadoArmado ? (usuarioActivo || null) : null,
+        armado_en: estadoArmado ? new Date().toISOString() : null
+      }).eq('id', armadorIdActual);
       await cargarPedidosDesdeNube();
       abrirArmadorDetalle(armadorIdActual);
     }
@@ -4066,8 +4282,11 @@
     }
 
     function obtenerPedidosAprobadosParaRuteo() {
+      const sucFiltro = rolActivo === 'admin'
+        ? (document.getElementById('rutFiltroSucursal')?.value || 'TODAS')
+        : sucursalActiva;
       return pedidosCache.filter(p => {
-        if (rolActivo !== 'admin' && String(p.sucursal || 'CLAYPOLE').trim().toUpperCase() !== sucursalActiva) return false;
+        if (sucFiltro !== 'TODAS' && normSucursal(p.sucursal) !== sucFiltro) return false;
         return p.estado_admin === 'APROBADO' && !viajeEsConcretado(p.viaje_id);
       });
     }
@@ -4407,7 +4626,11 @@
       const paradas = agruparParadasPorViaje(viajeId);
       if (!confirm(`¿Marcar el viaje "${v.vehiculo}" (${paradas.length} paradas) como ENTREGADO?\nPasará al historial en la pestaña "✅ Entregados".`)) return;
 
-      const { error } = await db.from('viajes').update({ estado: 'CONCRETADO' }).eq('id', viajeId);
+      const { error } = await db.from('viajes').update({
+        estado: 'CONCRETADO',
+        entregado_por: usuarioActivo || null,
+        entregado_en: new Date().toISOString()
+      }).eq('id', viajeId);
       if (error) return alert('Error cerrando viaje: ' + error.message);
       await recargarRuteo();
     }
@@ -4426,6 +4649,8 @@
     function limpiarFiltrosConcretados() {
       document.getElementById('concFechaDesde').value = '';
       document.getElementById('concFechaHasta').value = '';
+      const selSuc = document.getElementById('concFiltroSucursal');
+      if (selSuc) selSuc.value = 'TODAS';
       document.getElementById('concFiltroVehiculo').value = '';
       document.getElementById('concFiltroCliente').value = '';
       renderConcretados();
@@ -4434,15 +4659,18 @@
     function obtenerViajesConcretadosFiltrados() {
       const desde = document.getElementById('concFechaDesde')?.value || '';
       const hasta = document.getElementById('concFechaHasta')?.value || '';
+      const sucFiltro = rolActivo === 'admin'
+        ? (document.getElementById('concFiltroSucursal')?.value || 'TODAS')
+        : sucursalActiva;
       const qVeh = (document.getElementById('concFiltroVehiculo')?.value || '').trim().toLowerCase();
       const qCli = (document.getElementById('concFiltroCliente')?.value || '').trim().toLowerCase();
 
       return viajesCache.filter(v => {
         if (!['CONCRETADO', 'ENTREGADO'].includes(String(v.estado || '').toUpperCase())) return false;
-        if (rolActivo !== 'admin') {
+        if (sucFiltro !== 'TODAS') {
           const pedsViaje = pedidosCache.filter(p => p.viaje_id === v.id);
-          const tieneDeMiSuc = pedsViaje.some(p => String(p.sucursal || 'CLAYPOLE').trim().toUpperCase() === sucursalActiva);
-          if (!tieneDeMiSuc) return false;
+          const tieneDeSuc = pedsViaje.some(p => normSucursal(p.sucursal) === sucFiltro);
+          if (!tieneDeSuc) return false;
         }
         const f = v.fecha || fechaLocalIso(v.creado_en);
         if (desde && (!f || f < desde)) return false;
@@ -4548,8 +4776,10 @@
         const paradas = agruparParadasPorViaje(v.id);
         const totUnid = paradas.reduce((acc, p) => acc + p.unidTotal, 0);
         const totVenta = paradas.reduce((acc, p) => acc + p.venta, 0);
+        const sucsViaje = Array.from(new Set(paradas.map(par => normSucursal(par.principal.sucursal)))).join(' / ') || '-';
         filasViajes.push({
           'Fecha': v.fecha || fechaLocalIso(v.creado_en),
+          'Sucursal': sucsViaje,
           'ID Viaje': v.id,
           'Vehículo': v.vehiculo,
           'Chofer': v.chofer || '-',
@@ -4562,6 +4792,7 @@
         paradas.forEach((par, i) => {
           filasParadas.push({
             'Fecha': v.fecha || fechaLocalIso(v.creado_en),
+            'Sucursal': normSucursal(par.principal.sucursal),
             'Vehículo': v.vehiculo,
             'Chofer': v.chofer || '-',
             'Parada #': i + 1,
@@ -4762,7 +4993,9 @@
         const cli = clientesMap.get(normCod(par.entidad));
         const tel = cli && cli.telefono ? ` | Tel: ${cli.telefono}` : '';
         const extraAgr = par.hijos.length > 0 ? ` (+${par.hijos.length} agreg.)` : '';
-        return `${i + 1}. *${par.nombre_cliente}* (Ent. ${par.entidad})${extraAgr}\n   ${par.direccion_cliente}${tel}`;
+        const notasPar = par.grupo.map(g => String(g.nota_entrega || '').trim()).filter(Boolean);
+        const notaTxt = notasPar.length ? `\n   📝 ${notasPar.join(' · ')}` : '';
+        return `${i + 1}. *${par.nombre_cliente}* (Ent. ${par.entidad})${extraAgr}\n   ${par.direccion_cliente}${tel}${notaTxt}`;
       });
       const msg = `*${(empresaNombreActual || EMPRESA_NOMBRE).toUpperCase()} — HOJA DE RUTA (ORDENADA)*\n🚚 ${v.vehiculo}${v.chofer ? ' | Chofer: ' + v.chofer : ''}${v.zona ? ' | Zona: ' + v.zona : ''}\n📅 ${v.fecha || ''}\n🏠 Salida: ${DEPOSITO.direccion}\n\n${lineas.join('\n\n')}`;
       const ok = await copiarTextoSeguro(msg);
@@ -4833,10 +5066,12 @@
         totVenta += par.venta;
         totUnid += par.unidTotal;
         const extraAgr = par.hijos.length > 0 ? ` <em>(incl. ${par.hijos.length} agreg.)</em>` : '';
+        const notasPar = par.grupo.map(g => String(g.nota_entrega || '').trim()).filter(Boolean);
+        const notaHtml = notasPar.length ? `<br/><span style="font-size:8pt;"><strong>Nota:</strong> ${escHtml(notasPar.join(' · '))}</span>` : '';
         return `<tr>
           <td class="imp-center" style="font-family:'JetBrains Mono',monospace;"><strong>${i + 1}</strong></td>
           <td><strong style="font-family:'JetBrains Mono',monospace;">${escHtml(par.entidad)}</strong> — ${escHtml(par.nombre_cliente)}${extraAgr}</td>
-          <td>${escHtml(par.direccion_cliente)}</td>
+          <td>${escHtml(par.direccion_cliente)}${notaHtml}</td>
           <td>${escHtml(tel)}</td>
           <td class="imp-center" style="font-family:'JetBrains Mono',monospace;">${par.unidTotal}</td>
           <td class="imp-num">$${fmtPesos(par.venta)}</td>
@@ -4977,6 +5212,7 @@
           <div><strong>VENDEDOR / OPERADOR:</strong> ${escHtml(p.operador)}</div>
           <div><strong>TELÉFONO:</strong> ${escHtml(telefono)}</div>
           <div><strong>MODALIDAD / ESTADO:</strong> ${modTexto} · ${estadoHoja}</div>
+          ${p.nota_entrega ? `<div style="grid-column: 1 / -1;"><strong>NOTA DE ENTREGA:</strong> ${escHtml(p.nota_entrega)}</div>` : ''}
         </div>
 
         <table class="imp-table">
