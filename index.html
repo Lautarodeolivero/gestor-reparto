@@ -1322,6 +1322,7 @@
             <select id="consultaFiltroEscala" onchange="renderConsultaPrecios()">
               <option value="TODOS">Todos los artículos</option>
               <option value="CON_ESCALA">Solo con escala / especial</option>
+              <option value="SOLO_ESPECIAL">Solo con precio especial (Admin)</option>
             </select>
           </div>
           <div style="display:flex; align-items:center; justify-content:space-between; gap:8px;">
@@ -1414,15 +1415,37 @@
 
       <div class="kpis-bar">
         <div class="kpi-card"><span>Pedidos mostrados</span><strong id="kpiAdminCant">0</strong></div>
-        <div class="kpi-card"><span>Venta filtrada</span><strong id="kpiAdminVenta">$0.00</strong></div>
-        <div class="kpi-card kpi-positivo"><span>Ganancia filtrada</span><strong id="kpiAdminGanancia">$0.00</strong></div>
+        <div class="kpi-card"><span>Venta Bruta</span><strong id="kpiAdminVentaBruta">$0.00</strong></div>
+        <div class="kpi-card kpi-alerta"><span>Devoluciones ($)</span><strong id="kpiAdminDevolucion">$0.00</strong></div>
+        <div class="kpi-card kpi-positivo"><span>Venta Neta</span><strong id="kpiAdminVenta">$0.00</strong></div>
+        <div class="kpi-card kpi-positivo"><span>Ganancia Neta</span><strong id="kpiAdminGanancia">$0.00</strong></div>
         <div class="kpi-card kpi-positivo"><span>Margen promedio</span><strong id="kpiAdminMargen">0.00%</strong></div>
+      </div>
+
+      <div id="boxResumenOperadores" style="margin-bottom:14px;">
+        <h3 style="font-size:0.9rem; margin:0 0 6px;">Resumen de Ventas por Operador (neto de devoluciones)</h3>
+        <div class="table-wrap" style="margin-top:4px;">
+          <table style="min-width:560px;">
+            <thead>
+              <tr>
+                <th>Operador / Vendedor</th>
+                <th>Pedidos</th>
+                <th>Venta Bruta</th>
+                <th>Devoluciones ($)</th>
+                <th>Venta Neta</th>
+                <th>Ganancia Neta</th>
+                <th>Margen %</th>
+              </tr>
+            </thead>
+            <tbody id="tablaResumenOperadores"></tbody>
+          </table>
+        </div>
       </div>
 
       <div class="table-wrap">
         <table>
           <thead>
-            <tr><th>Fecha / Hora</th><th>Modalidad</th><th>ENTIDAD</th><th>NOMBRE</th><th>Operador</th><th>Falt.</th><th>Venta</th><th>Costo</th><th>Ganancia</th><th>Margen %</th><th>Estado</th><th>Armado</th><th>Acción</th></tr>
+            <tr><th>Fecha / Hora</th><th>Modalidad</th><th>ENTIDAD</th><th>NOMBRE</th><th>Operador</th><th>Falt.</th><th>Dev.</th><th>Venta Neta</th><th>Costo</th><th>Ganancia</th><th>Margen %</th><th>Estado</th><th>Armado</th><th>Acción</th></tr>
           </thead>
           <tbody id="tablaAdmin"></tbody>
         </table>
@@ -1446,7 +1469,7 @@
         <div class="table-wrap">
           <table>
             <thead>
-              <tr><th>COD</th><th>NOMBRE</th><th>Tipo</th><th>UXB</th><th>Pedida</th><th>Faltante</th><th>Sale</th><th>COSTO C/IVA</th><th>Precio Unit.</th><th>Subtotal</th><th>Margen %</th></tr>
+              <tr><th>COD</th><th>NOMBRE</th><th>Tipo</th><th>UXB</th><th>Pedida</th><th>Faltante</th><th>Devolución</th><th>Neto</th><th>COSTO C/IVA</th><th>Precio Unit.</th><th>Subtotal</th><th>Margen %</th></tr>
             </thead>
             <tbody id="tablaAdminDetalle"></tbody>
           </table>
@@ -1504,7 +1527,7 @@
       <div class="table-wrap">
         <table>
           <thead>
-            <tr><th>Fecha / Hora</th><th>Modalidad</th><th>ENTIDAD</th><th>NOMBRE</th><th>DIRECCIÓN</th><th>Faltantes</th><th>Estado Armado</th><th>Acción</th></tr>
+            <tr><th>Fecha / Hora</th><th>Modalidad</th><th>ENTIDAD</th><th>NOMBRE</th><th>DIRECCIÓN</th><th>Falt.</th><th>Dev.</th><th>Estado Armado</th><th>Acción</th></tr>
           </thead>
           <tbody id="tablaArmador"></tbody>
         </table>
@@ -1522,10 +1545,17 @@
           </div>
         </div>
         <p id="dirArmadorDetalle" class="hint"></p>
+        <div style="margin:8px 0 10px; display:flex; gap:8px; flex-wrap:wrap; align-items:end;">
+          <div style="flex:1 1 280px;">
+            <label for="armNotaDevolucion">Motivo / observación de devolución (rechazo parcial del cliente)</label>
+            <input id="armNotaDevolucion" type="text" placeholder="Ej: cliente rechazó 2 bultos, mercadería rota, cerrado..." />
+          </div>
+          <button type="button" class="btn-outline" onclick="guardarNotaDevolucion()">💾 Guardar observación</button>
+        </div>
         <div class="table-wrap">
           <table>
             <thead>
-              <tr><th>COD</th><th>NOMBRE</th><th>Tipo</th><th>UXB</th><th>Pedida</th><th>Faltante</th><th>A Preparar (Unid.)</th></tr>
+              <tr><th>COD</th><th>NOMBRE</th><th>Tipo</th><th>UXB</th><th>Pedida</th><th>Faltante</th><th>Devolución (Cliente)</th><th>Neto (Unid.)</th></tr>
             </thead>
             <tbody id="tablaArmadorDetalle"></tbody>
           </table>
@@ -2544,13 +2574,14 @@
       if (thLista) thLista.textContent = esSalon ? 'Precio Lista (Salón)' : 'Precio Lista (Reparto)';
 
       const q = (document.getElementById('consultaFiltroTexto')?.value || '').trim().toLowerCase();
-      const soloEscala = document.getElementById('consultaFiltroEscala')?.value === 'CON_ESCALA';
+      const filtroEscala = document.getElementById('consultaFiltroEscala')?.value || 'TODOS';
 
       const filtrados = articulosLista.filter(a => {
         const tieneEsc2 = num(a.cant2) > 0 && num(a.precio2) > 0;
         const tieneEsc3 = num(a.cant3) > 0 && num(a.precio3) > 0;
         const tieneEsp = !!a.precio_editable && num(a.precio_manual_piso) > 0 && aplicaEspecialEnModalidad(a.modalidad_precio_especial, modalidad);
-        if (soloEscala && !tieneEsc2 && !tieneEsc3 && !tieneEsp) return false;
+        if (filtroEscala === 'CON_ESCALA' && !tieneEsc2 && !tieneEsc3 && !tieneEsp) return false;
+        if (filtroEscala === 'SOLO_ESPECIAL' && !tieneEsp) return false;
         if (!q) return true;
         return a.cod.toLowerCase().includes(q) || String(a.nombre || '').toLowerCase().includes(q);
       });
@@ -2941,18 +2972,21 @@
 
     function metricasConsolidadas(p) {
       const grp = obtenerGrupoPedido(p);
-      let venta = 0, costo = 0, falt = 0, unidTotal = 0;
+      let ventaBruta = 0, venta = 0, costo = 0, falt = 0, dev = 0, devMonto = 0, unidTotal = 0;
       grp.todos.forEach(item => {
         const m = metricasPed(item);
+        ventaBruta += m.ventaBruta;
         venta += m.venta;
         costo += m.costo;
         falt += m.falt;
+        dev += m.dev;
+        devMonto += m.devMonto;
         unidTotal += m.unidTotal;
       });
       const gan = venta - costo;
       const marg = venta > 0 ? (gan / venta) * 100 : 0;
       return {
-        venta, costo, gan, marg, falt, unidTotal,
+        ventaBruta, venta, costo, gan, marg, falt, dev, devMonto, unidTotal,
         esGrupo: grp.todos.length > 1,
         cantAgregados: grp.agregados.length,
         padre: grp.padre,
@@ -3373,17 +3407,23 @@
     }
 
     function metricasPed(p) {
-      let venta = 0, costo = 0, falt = 0, unidTotal = 0;
+      let ventaBruta = 0, venta = 0, costo = 0, falt = 0, dev = 0, devMonto = 0, unidTotal = 0;
       (p.items || []).forEach(it => {
         const sale = Math.max(0, calcUnid(it.cant, it.tipo, it.uxb) - calcUnid(it.faltante, it.tipo, it.uxb));
+        const devUnid = Math.min(sale, calcUnid(it.devolucion, it.tipo, it.uxb));
+        const neto = Math.max(0, sale - devUnid);
+        const pUnit = num(it.precio_unit);
         if (num(it.faltante) > 0) falt++;
-        unidTotal += sale;
-        venta += sale * num(it.precio_unit);
-        costo += sale * num(it.costo_iva);
+        if (num(it.devolucion) > 0) dev++;
+        unidTotal += neto;
+        ventaBruta += sale * pUnit;
+        devMonto += devUnid * pUnit;
+        venta += neto * pUnit;
+        costo += neto * num(it.costo_iva);
       });
       const gan = venta - costo;
       const marg = venta > 0 ? (gan / venta) * 100 : 0;
-      return { venta, costo, gan, marg, falt, unidTotal };
+      return { ventaBruta, venta, costo, gan, marg, falt, dev, devMonto, unidTotal };
     }
 
     function badgeEst(est) {
@@ -3455,7 +3495,10 @@
           'NOMBRE': p.nombre_cliente,
           'Operador': p.operador,
           'Faltantes': m.falt,
-          'Venta ($)': Number(m.venta.toFixed(2)),
+          'Ítems Devueltos': m.dev,
+          'Venta Bruta ($)': Number(m.ventaBruta.toFixed(2)),
+          'Devoluciones ($)': Number(m.devMonto.toFixed(2)),
+          'Venta Neta ($)': Number(m.venta.toFixed(2)),
           'Costo ($)': Number(m.costo.toFixed(2)),
           'Ganancia ($)': Number(m.gan.toFixed(2)),
           'Margen (%)': Number(m.marg.toFixed(2)),
@@ -3469,11 +3512,14 @@
       lista.forEach(p => {
         (p.items || []).forEach(it => {
           const sale = Math.max(0, calcUnid(it.cant, it.tipo, it.uxb) - calcUnid(it.faltante, it.tipo, it.uxb));
-          const subV = sale * num(it.precio_unit);
-          const subC = sale * num(it.costo_iva);
+          const devUnid = Math.min(sale, calcUnid(it.devolucion, it.tipo, it.uxb));
+          const neto = Math.max(0, sale - devUnid);
+          const subV = neto * num(it.precio_unit);
+          const subC = neto * num(it.costo_iva);
           const marg = subV > 0 ? ((subV - subC) / subV) * 100 : 0;
           filasDetalle.push({
             'Fecha / Hora': formatoFechaHora(p),
+            'Operador': p.operador || '-',
             'Modalidad': etiquetaModalidad(p.modalidad),
             'ENTIDAD': p.entidad,
             'NOMBRE Cliente': p.nombre_cliente,
@@ -3484,18 +3530,48 @@
             'UXB': num(it.uxb),
             'Pedida': num(it.cant),
             'Faltante': num(it.faltante),
+            'Devolución': num(it.devolucion),
             'Sale (Unid.)': sale,
+            'Neto (Unid.)': neto,
             'Costo Unit. ($)': Number(num(it.costo_iva).toFixed(2)),
             'Precio Unit. ($)': Number(num(it.precio_unit).toFixed(2)),
-            'Subtotal ($)': Number(subV.toFixed(2)),
+            'Subtotal Neto ($)': Number(subV.toFixed(2)),
             'Margen (%)': Number(marg.toFixed(1))
           });
         });
       });
 
+      const opsMap = new Map();
+      lista.forEach(p => {
+        const key = String(p.operador || 'Sin operador').trim() || 'Sin operador';
+        if (!opsMap.has(key)) opsMap.set(key, { operador: key, pedidos: 0, bruta: 0, dev: 0, neta: 0, costo: 0, gan: 0 });
+        const o = opsMap.get(key);
+        const m = metricasPed(p);
+        o.pedidos++;
+        o.bruta += m.ventaBruta;
+        o.dev += m.devMonto;
+        o.neta += m.venta;
+        o.costo += m.costo;
+        o.gan += m.gan;
+      });
+      const filasOps = Array.from(opsMap.values())
+        .sort((a, b) => b.neta - a.neta)
+        .map(o => ({
+          'Operador / Vendedor': o.operador,
+          'Pedidos': o.pedidos,
+          'Venta Bruta ($)': Number(o.bruta.toFixed(2)),
+          'Devoluciones ($)': Number(o.dev.toFixed(2)),
+          'Venta Neta ($)': Number(o.neta.toFixed(2)),
+          'Costo Neto ($)': Number(o.costo.toFixed(2)),
+          'Ganancia Neta ($)': Number(o.gan.toFixed(2)),
+          'Margen Neto (%)': o.neta > 0 ? Number(((o.gan / o.neta) * 100).toFixed(2)) : 0
+        }));
+
       const wb = XLSX.utils.book_new();
+      const wsOps = XLSX.utils.json_to_sheet(filasOps);
       const wsResumen = XLSX.utils.json_to_sheet(filasResumen);
       const wsDetalle = XLSX.utils.json_to_sheet(filasDetalle);
+      XLSX.utils.book_append_sheet(wb, wsOps, 'Resumen_Operadores');
       XLSX.utils.book_append_sheet(wb, wsResumen, 'Resumen_Pedidos');
       XLSX.utils.book_append_sheet(wb, wsDetalle, 'Detalle_Items');
 
@@ -3508,19 +3584,53 @@
       const min = num(document.getElementById('margenMin').value);
       const lista = obtenerPedidosFiltradosAdmin();
 
-      let totV = 0, totC = 0, totG = 0;
+      let totB = 0, totD = 0, totV = 0, totC = 0, totG = 0;
+      const opsMap = new Map();
       lista.forEach(p => {
         const m = metricasPed(p);
+        totB += m.ventaBruta;
+        totD += m.devMonto;
         totV += m.venta;
         totC += m.costo;
         totG += m.gan;
+        const opKey = String(p.operador || 'Sin operador').trim() || 'Sin operador';
+        if (!opsMap.has(opKey)) opsMap.set(opKey, { op: opKey, cant: 0, bruta: 0, dev: 0, neta: 0, gan: 0 });
+        const o = opsMap.get(opKey);
+        o.cant++;
+        o.bruta += m.ventaBruta;
+        o.dev += m.devMonto;
+        o.neta += m.venta;
+        o.gan += m.gan;
       });
       const margProm = totV > 0 ? (totG / totV) * 100 : 0;
 
       document.getElementById('kpiAdminCant').textContent = lista.length;
+      const elBruta = document.getElementById('kpiAdminVentaBruta');
+      if (elBruta) elBruta.textContent = '$' + totB.toFixed(2);
+      const elDev = document.getElementById('kpiAdminDevolucion');
+      if (elDev) elDev.textContent = '$' + totD.toFixed(2);
       document.getElementById('kpiAdminVenta').textContent = '$' + totV.toFixed(2);
       document.getElementById('kpiAdminGanancia').textContent = '$' + totG.toFixed(2);
       document.getElementById('kpiAdminMargen').textContent = margProm.toFixed(2) + '%';
+
+      const tbodyOps = document.getElementById('tablaResumenOperadores');
+      if (tbodyOps) {
+        const opsArr = Array.from(opsMap.values()).sort((a, b) => b.neta - a.neta);
+        tbodyOps.innerHTML = opsArr.length ? opsArr.map(o => {
+          const mg = o.neta > 0 ? (o.gan / o.neta) * 100 : 0;
+          const colorMg = mg >= min ? '#15803d' : '#b91c1c';
+          const devHtml = o.dev > 0 ? `<span class="badge bad">$${fmtPesos(o.dev)}</span>` : '<span style="color:#a1a1aa;">$0.00</span>';
+          return `<tr>
+            <td><strong>${escHtml(o.op)}</strong></td>
+            <td class="mono">${o.cant}</td>
+            <td class="mono">$${fmtPesos(o.bruta)}</td>
+            <td class="mono">${devHtml}</td>
+            <td class="mono"><strong>$${fmtPesos(o.neta)}</strong></td>
+            <td class="mono">$${fmtPesos(o.gan)}</td>
+            <td class="mono" style="color:${colorMg}; font-weight:700;">${mg.toFixed(2)}%</td>
+          </tr>`;
+        }).join('') : '<tr><td colspan="7" style="text-align:center; color:#71717a;">Sin datos para los filtros seleccionados.</td></tr>';
+      }
 
       document.getElementById('tablaAdmin').innerHTML = lista.length ? lista.map(p => {
         const m = metricasPed(p);
@@ -3533,6 +3643,7 @@
         const margCell = mc.esGrupo
           ? `<span style="color:${colorMarg}">${m.marg.toFixed(2)}%</span><br/><span style="font-size:0.74rem; color:${colorComb}; font-weight:700;" title="Margen consolidado (Original + Agregados)">Comb: ${mc.marg.toFixed(2)}%</span>`
           : `<span style="color:${colorMarg}">${m.marg.toFixed(2)}%</span>`;
+        const devCell = m.dev > 0 ? `<span class="badge warn">${m.dev} ($${m.devMonto.toFixed(0)})</span>` : '<span style="color:#a1a1aa;">0</span>';
         const armadoBadge = viajeEsConcretado(p.viaje_id)
           ? '<span class="badge ok">🚚 Entregado</span>'
           : (p.armado ? '<span class="badge ok">✅ Armado</span>' : '<span class="badge pend">⏳ Pend.</span>');
@@ -3542,13 +3653,13 @@
           <td class="mono">${escHtml(p.entidad)}</td>
           <td>${escHtml(p.nombre_cliente)}${badgeVinc}</td>
           <td>${escHtml(p.operador)}</td>
-          <td class="mono">${m.falt}</td><td class="mono">$${m.venta.toFixed(2)}</td><td class="mono">$${m.costo.toFixed(2)}</td><td class="mono">$${m.gan.toFixed(2)}</td>
+          <td class="mono">${m.falt}</td><td class="mono">${devCell}</td><td class="mono">$${m.venta.toFixed(2)}</td><td class="mono">$${m.costo.toFixed(2)}</td><td class="mono">$${m.gan.toFixed(2)}</td>
           <td class="mono">${margCell}</td>
           <td>${badgeEst(p.estado_admin)}</td>
           <td>${armadoBadge}</td>
           <td><button type="button" class="btn-primary" style="padding:5px 10px;" onclick="abrirAdminDetalle('${p.id}')">Analizar</button></td>
         </tr>`;
-      }).join('') : '<tr><td colspan="13" style="text-align:center; color:#71717a;">No hay pedidos que coincidan con los filtros.</td></tr>';
+      }).join('') : '<tr><td colspan="14" style="text-align:center; color:#71717a;">No hay pedidos que coincidan con los filtros.</td></tr>';
     }
 
     function abrirAdminDetalle(id) {
@@ -3590,13 +3701,16 @@
 
       document.getElementById('tablaAdminDetalle').innerHTML = (p.items || []).map(it => {
         const sale = Math.max(0, calcUnid(it.cant, it.tipo, it.uxb) - calcUnid(it.faltante, it.tipo, it.uxb));
-        const subV = sale * num(it.precio_unit);
-        const subC = sale * num(it.costo_iva);
+        const devUnid = Math.min(sale, calcUnid(it.devolucion, it.tipo, it.uxb));
+        const neto = Math.max(0, sale - devUnid);
+        const subV = neto * num(it.precio_unit);
+        const subC = neto * num(it.costo_iva);
         const marg = subV > 0 ? ((subV - subC) / subV) * 100 : 0;
         return `<tr>
           <td class="mono">${escHtml(it.cod)}</td><td>${escHtml(it.nombre)}</td><td>${escHtml(it.tipo)}</td><td class="mono">${it.uxb}</td><td class="mono">${it.cant}</td>
           <td><input type="number" min="0" value="${it.faltante}" style="width:70px;" onchange="editarItemNube(${it.id}, 'faltante', this.value)" /></td>
-          <td class="mono">${sale}</td><td class="mono">$${num(it.costo_iva).toFixed(2)}</td>
+          <td><input type="number" min="0" value="${num(it.devolucion)}" style="width:70px;" onchange="editarItemNube(${it.id}, 'devolucion', this.value)" /></td>
+          <td class="mono"><strong>${neto}</strong></td><td class="mono">$${num(it.costo_iva).toFixed(2)}</td>
           <td><input type="number" step="0.0001" value="${it.precio_unit}" style="width:95px;" onchange="editarItemNube(${it.id}, 'precio_unit', this.value)" /></td>
           <td class="mono">$${subV.toFixed(2)}</td><td class="mono">${marg.toFixed(1)}%</td>
         </tr>`;
@@ -3688,10 +3802,11 @@
           <td>${escHtml(p.nombre_cliente)}${badgeAgreg}</td>
           <td>${escHtml(p.direccion_cliente)}</td>
           <td class="mono">${m.falt}</td>
+          <td class="mono">${m.dev > 0 ? `<span class="badge warn">${m.dev}</span>` : '0'}</td>
           <td>${estArmado}</td>
           <td><button type="button" class="btn-primary" style="padding:5px 10px;" onclick="abrirArmadorDetalle('${p.id}')">${p.armado ? 'Ver / Imprimir' : 'Armar / Imprimir'}</button></td>
         </tr>`;
-      }).join('') : '<tr><td colspan="8" style="text-align:center; color:#71717a;">No hay pedidos aprobados con esos filtros.</td></tr>';
+      }).join('') : '<tr><td colspan="9" style="text-align:center; color:#71717a;">No hay pedidos aprobados con esos filtros.</td></tr>';
     }
 
     function abrirArmadorDetalle(id) {
@@ -3702,14 +3817,29 @@
       const prefArm = p.pedido_padre_id ? `📎 AGREGADO de ${p.pedido_padre_id} — ` : '';
       document.getElementById('tituloArmadorDetalle').textContent = `${prefArm}Entidad ${p.entidad} — ${p.nombre_cliente}`;
       document.getElementById('dirArmadorDetalle').textContent = `Modalidad: ${etiquetaModalidad(p.modalidad)} | Dirección: ${p.direccion_cliente} | Fecha/Hora: ${formatoFechaHora(p)}`;
+      const notaEl = document.getElementById('armNotaDevolucion');
+      if (notaEl) notaEl.value = p.nota_devolucion || '';
       document.getElementById('tablaArmadorDetalle').innerHTML = (p.items || []).map(it => {
         const prep = Math.max(0, calcUnid(it.cant, it.tipo, it.uxb) - calcUnid(it.faltante, it.tipo, it.uxb));
+        const devUnid = Math.min(prep, calcUnid(it.devolucion, it.tipo, it.uxb));
+        const neto = Math.max(0, prep - devUnid);
         return `<tr>
           <td class="mono">${escHtml(it.cod)}</td><td>${escHtml(it.nombre)}</td><td>${escHtml(it.tipo)}</td><td class="mono">${it.uxb}</td><td class="mono">${it.cant}</td>
           <td><input type="number" min="0" value="${it.faltante}" style="width:70px;" onchange="editarItemNube(${it.id}, 'faltante', this.value)" /></td>
-          <td class="mono"><strong>${prep} unid.</strong></td>
+          <td><input type="number" min="0" value="${num(it.devolucion)}" style="width:70px;" onchange="editarItemNube(${it.id}, 'devolucion', this.value)" /></td>
+          <td class="mono"><strong>${neto} unid.</strong></td>
         </tr>`;
       }).join('');
+    }
+
+    async function guardarNotaDevolucion() {
+      if (!armadorIdActual) return;
+      const nota = String(document.getElementById('armNotaDevolucion')?.value || '').trim();
+      const { error } = await db.from('pedidos').update({ nota_devolucion: nota }).eq('id', armadorIdActual);
+      if (error) return alert('Error guardando observación de devolución: ' + error.message);
+      await cargarPedidosDesdeNube();
+      abrirArmadorDetalle(armadorIdActual);
+      alert('Observación de devolución guardada ✓');
     }
 
     async function marcarArmadoNube(estadoArmado) {
@@ -4700,39 +4830,45 @@
       let totalUnid = 0;
       let itemsFacturados = 0;
       const listaFaltantes = [];
+      const listaDevoluciones = [];
 
       const filasHtml = (p.items || []).map(it => {
         const cant = num(it.cant);
         const falt = num(it.faltante);
+        const dev = num(it.devolucion);
         const uxb = Math.max(1, num(it.uxb) || 1);
         const sale = Math.max(0, calcUnid(cant, it.tipo, uxb) - calcUnid(falt, it.tipo, uxb));
+        const devUnid = Math.min(sale, calcUnid(dev, it.tipo, uxb));
+        const neto = Math.max(0, sale - devUnid);
         const precio = num(it.precio_unit);
-        const sub = sale * precio;
+        const sub = neto * precio;
 
         totalFacturar += sub;
-        totalUnid += sale;
-        if (sale > 0) itemsFacturados++;
+        totalUnid += neto;
+        if (neto > 0) itemsFacturados++;
         if (falt > 0) {
           listaFaltantes.push(`COD ${escHtml(it.cod)} — ${escHtml(it.nombre)}: faltan ${falt} ${escHtml(it.tipo)}`);
         }
+        if (dev > 0) {
+          listaDevoluciones.push(`COD ${escHtml(it.cod)} — ${escHtml(it.nombre)}: devolvió ${dev} ${escHtml(it.tipo)}`);
+        }
 
-        const clsCero = sale === 0 ? ' class="imp-cero"' : '';
+        const clsCero = neto === 0 ? ' class="imp-cero"' : '';
         return `<tr${clsCero}>
           <td style="font-family:'JetBrains Mono',monospace;"><strong>${escHtml(it.cod)}</strong></td>
           <td>${escHtml(it.nombre)}</td>
           <td class="imp-center">${escHtml(it.tipo)}</td>
           <td class="imp-center" style="font-family:'JetBrains Mono',monospace;">${uxb}</td>
           <td class="imp-center" style="font-family:'JetBrains Mono',monospace;">${cant}</td>
-          <td class="imp-center" style="font-family:'JetBrains Mono',monospace;">${falt}</td>
-          <td class="imp-center" style="font-family:'JetBrains Mono',monospace;"><strong>${sale}</strong></td>
+          <td class="imp-center" style="font-family:'JetBrains Mono',monospace;">${falt}${dev > 0 ? ' / Dev ' + dev : ''}</td>
+          <td class="imp-center" style="font-family:'JetBrains Mono',monospace;"><strong>${neto}</strong></td>
           <td class="imp-num">$${fmtPesos(precio)}</td>
           <td class="imp-num"><strong>$${fmtPesos(sub)}</strong></td>
         </tr>`;
       }).join('');
 
-      const bloqueFaltantes = listaFaltantes.length
-        ? `<div class="imp-faltantes"><strong>Faltantes informados (${listaFaltantes.length}):</strong><br/>${listaFaltantes.join('<br/>')}</div>`
-        : '';
+      const bloqueFaltantes = (listaFaltantes.length ? `<div class="imp-faltantes"><strong>Faltantes informados (${listaFaltantes.length}):</strong><br/>${listaFaltantes.join('<br/>')}</div>` : '') +
+        (listaDevoluciones.length ? `<div class="imp-faltantes"><strong>Devoluciones del cliente (${listaDevoluciones.length}):</strong>${p.nota_devolucion ? ` <em>(${escHtml(p.nota_devolucion)})</em>` : ''}<br/>${listaDevoluciones.join('<br/>')}</div>` : '');
 
       const area = document.getElementById('areaImpresion');
       area.innerHTML = `
