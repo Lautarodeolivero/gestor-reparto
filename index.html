@@ -533,14 +533,32 @@
 
     .box-panel {
       display: none;
+      position: fixed;
+      inset: 0;
+      background: rgba(15, 15, 16, 0.58);
+      z-index: 950;
+      align-items: center;
+      justify-content: center;
+      padding: 16px;
+      overflow-y: auto;
+    }
+    .box-panel.show { display: flex; }
+    .box-panel-card {
+      width: 100%;
+      max-width: 1240px;
+      max-height: 90vh;
+      overflow-y: auto;
       background: var(--ec-white);
       border: 1px solid var(--ec-border-strong);
-      border-top: 4px solid var(--ec-bg-dark);
-      border-radius: 8px;
-      padding: 16px;
-      margin-top: 16px;
+      border-top: 4px solid var(--ec-green-dark);
+      border-radius: 12px;
+      padding: 18px 20px;
+      box-shadow: 0 20px 50px rgba(15, 15, 16, 0.35);
     }
-    .box-panel.show { display: block; }
+    @media (max-width: 640px) {
+      .box-panel { padding: 8px; }
+      .box-panel-card { padding: 14px 12px; max-height: 94vh; }
+    }
 
     .new-client-box {
       display: none;
@@ -763,7 +781,7 @@
         color: #000 !important;
         overflow: visible !important;
       }
-      .container, .modal-backdrop { display: none !important; }
+      .container, .modal-backdrop, .box-panel { display: none !important; }
       #areaImpresion {
         display: block !important;
         width: 100%;
@@ -1295,12 +1313,13 @@
         </table>
       </div>
 
-      <div id="boxVendDetalle" class="box-panel">
+      <div id="boxVendDetalle" class="box-panel" onclick="if(event.target===this) cerrarDetallesPopup()">
+        <div class="box-panel-card">
         <div style="display:flex; justify-content:space-between; flex-wrap:wrap; gap:8px; align-items:center;">
           <h3 id="tituloVendDetalle" style="margin:0;"></h3>
           <div style="display:flex; gap:8px; flex-wrap:wrap;">
             <button id="btnVendEditarDesdeDetalle" type="button" class="btn-warn" style="display:none;" onclick="cargarPedidoParaEditar(vendIdActual)">✏️ Editar / Agregar mercadería</button>
-            <button type="button" class="btn-secondary" onclick="document.getElementById('boxVendDetalle').classList.remove('show')">Cerrar</button>
+            <button type="button" class="btn-secondary" onclick="cerrarDetallesPopup()">✕ Cerrar</button>
           </div>
         </div>
         <p id="metaVendDetalle" class="hint"></p>
@@ -1321,6 +1340,7 @@
             </thead>
             <tbody id="tablaVendDetalle"></tbody>
           </table>
+        </div>
         </div>
       </div>
     </div>
@@ -1474,7 +1494,8 @@
         </table>
       </div>
 
-      <div id="boxAdminDetalle" class="box-panel">
+      <div id="boxAdminDetalle" class="box-panel" onclick="if(event.target===this) cerrarDetallesPopup()">
+        <div class="box-panel-card">
         <div style="display:flex; justify-content:space-between; flex-wrap:wrap; gap:8px; align-items:center;">
           <h3 id="tituloAdminDetalle" style="margin:0;"></h3>
           <div style="display:flex; gap:8px; flex-wrap:wrap;">
@@ -1484,7 +1505,7 @@
             <button id="btnImprimirAdmin" type="button" class="btn-outline" onclick="imprimirPedido(adminIdActual)">🖨️ Imprimir Pedido</button>
             <button type="button" class="btn-dark" onclick="copiarAvisoAdmin()">📋 Copiar WhatsApp</button>
             <button type="button" class="btn-danger" onclick="borrarPedidoAdmin()">🗑️ Borrar</button>
-            <button type="button" class="btn-secondary" onclick="document.getElementById('boxAdminDetalle').classList.remove('show')">Cerrar</button>
+            <button type="button" class="btn-secondary" onclick="cerrarDetallesPopup()">✕ Cerrar</button>
           </div>
         </div>
         <p id="metaAdminDetalle" class="hint"></p>
@@ -1496,6 +1517,7 @@
             </thead>
             <tbody id="tablaAdminDetalle"></tbody>
           </table>
+        </div>
         </div>
       </div>
     </div>
@@ -1556,7 +1578,8 @@
         </table>
       </div>
 
-      <div id="boxArmadorDetalle" class="box-panel">
+      <div id="boxArmadorDetalle" class="box-panel" onclick="if(event.target===this) cerrarDetallesPopup()">
+        <div class="box-panel-card">
         <div style="display:flex; justify-content:space-between; flex-wrap:wrap; gap:8px; align-items:center;">
           <h3 id="tituloArmadorDetalle" style="margin:0;"></h3>
           <div style="display:flex; gap:8px; flex-wrap:wrap;">
@@ -1564,7 +1587,7 @@
             <button type="button" class="btn-outline" onclick="marcarArmadoNube(false)">⏳ Dejar pendiente</button>
             <button id="btnImprimirArmador" type="button" class="btn-dark" onclick="imprimirPedido(armadorIdActual)">🖨️ Imprimir Pedido</button>
             <button type="button" class="btn-primary" onclick="copiarAvisoArmador()">📋 Copiar faltantes WhatsApp</button>
-            <button type="button" class="btn-secondary" onclick="document.getElementById('boxArmadorDetalle').classList.remove('show')">Cerrar</button>
+            <button type="button" class="btn-secondary" onclick="cerrarDetallesPopup()">✕ Cerrar</button>
           </div>
         </div>
         <p id="dirArmadorDetalle" class="hint"></p>
@@ -1582,6 +1605,7 @@
             </thead>
             <tbody id="tablaArmadorDetalle"></tbody>
           </table>
+        </div>
         </div>
       </div>
     </div>
@@ -1717,13 +1741,14 @@
         </table>
       </div>
 
-      <div id="boxConcDetalle" class="box-panel">
+      <div id="boxConcDetalle" class="box-panel" onclick="if(event.target===this) cerrarDetallesPopup()">
+        <div class="box-panel-card">
         <div style="display:flex; justify-content:space-between; flex-wrap:wrap; gap:8px; align-items:center;">
           <h3 id="tituloConcDetalle" style="margin:0;"></h3>
           <div style="display:flex; gap:8px; flex-wrap:wrap;">
             <button type="button" class="btn-outline" onclick="imprimirHojaRuta(concViajeIdActual)">🖨️ Reimprimir Hoja de Ruta</button>
             <button id="btnConcReabrir" type="button" class="btn-warn" style="display:none;" onclick="reabrirViajeConcretado(concViajeIdActual)">↩️ Reabrir viaje</button>
-            <button type="button" class="btn-secondary" onclick="document.getElementById('boxConcDetalle').classList.remove('show')">Cerrar</button>
+            <button type="button" class="btn-secondary" onclick="cerrarDetallesPopup()">✕ Cerrar</button>
           </div>
         </div>
         <p id="metaConcDetalle" class="hint"></p>
@@ -1743,6 +1768,7 @@
             </thead>
             <tbody id="tablaConcDetalle"></tbody>
           </table>
+        </div>
         </div>
       </div>
     </div>
@@ -2219,6 +2245,17 @@
       document.getElementById('modalClave').classList.remove('show');
     }
 
+    function cerrarDetallesPopup() {
+      document.querySelectorAll('.box-panel.show').forEach(el => el.classList.remove('show'));
+    }
+
+    document.addEventListener('keydown', e => {
+      if (e.key === 'Escape') {
+        cerrarDetallesPopup();
+        cerrarModalClave();
+      }
+    });
+
     async function guardarNuevaClave() {
       const p1 = document.getElementById('claveNueva1').value;
       const p2 = document.getElementById('claveNueva2').value;
@@ -2257,6 +2294,7 @@
     async function cerrarSesion() {
       await db.auth.signOut();
       cerrarModalClave();
+      cerrarDetallesPopup();
       ocultarBarraCarga();
       rolActivo = null;
       usuarioActivo = null;
@@ -2286,6 +2324,7 @@
       if ((id === 'carga' || id === 'misPedidos' || id === 'consulta') && rolActivo !== 'equipo' && rolActivo !== 'admin') return;
       if ((id === 'armador' || id === 'ruteo' || id === 'concretados') && rolActivo !== 'armador' && rolActivo !== 'admin') return;
 
+      cerrarDetallesPopup();
       document.querySelectorAll('.panel').forEach(p => p.classList.remove('active'));
       document.querySelectorAll('.tab').forEach(t => t.classList.remove('active'));
       document.getElementById(id).classList.add('active');
