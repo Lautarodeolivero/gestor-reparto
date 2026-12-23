@@ -422,30 +422,17 @@
     }
     table {
       width: 100%;
-      min-width: 600px;
+      min-width: 680px;
       border-collapse: collapse;
-      font-size: 0.78rem;
+      font-size: 0.83rem;
       background: var(--ec-white);
     }
     th, td {
       border-bottom: 1px solid var(--ec-border);
       border-right: 1px solid #f4f4f5;
-      padding: 5px 6px;
+      padding: 8px 10px;
       text-align: left;
       white-space: nowrap;
-    }
-    td .badge {
-      padding: 2px 7px;
-      font-size: 0.7rem;
-    }
-    .cli-sub-dir {
-      display: block;
-      font-size: 0.71rem;
-      color: var(--ec-slate);
-      white-space: normal;
-      line-height: 1.2;
-      max-width: 210px;
-      margin-top: 2px;
     }
     th:last-child, td:last-child { border-right: none; }
     tr:last-child td { border-bottom: none; }
@@ -1540,7 +1527,7 @@
       <div class="table-wrap">
         <table>
           <thead>
-            <tr><th>Fecha / Hora</th><th>Modalidad</th><th>ENTIDAD</th><th>NOMBRE</th><th>Falt.</th><th>Dev.</th><th>Estado Armado</th><th>Acción</th></tr>
+            <tr><th>Fecha / Hora</th><th>Modalidad</th><th>ENTIDAD</th><th>NOMBRE</th><th>DIRECCIÓN</th><th>Falt.</th><th>Dev.</th><th>Estado Armado</th><th>Acción</th></tr>
           </thead>
           <tbody id="tablaArmador"></tbody>
         </table>
@@ -2641,4 +2628,2405 @@
           const modEsp = normModalidadEspecial(a.modalidad_precio_especial);
           const etiqEsp = etiquetaModalidadEspecial(modEsp);
           const pEsp = num(a.precio_manual_piso);
-          if (a
+          if (aplicaEspecialEnModalidad(modEsp, modalidad)) {
+            const extraEsp = esAdmin ? `<br/>${badgeDescuentoConsulta(pEsp, pLista)}${badgeMargenConsulta(pEsp, costo, margMin)}` : '';
+            espHtml = `<span class="badge ok">⭐ $${fmtPesos(pEsp)} (${num(a.cant_min_precio_manual)}+ u.) · ${etiqEsp}</span>${extraEsp}`;
+          } else {
+            espHtml = esAdmin
+              ? `<span class="badge warn" title="El precio especial aplica únicamente en ${etiqEsp}">$${fmtPesos(pEsp)} (${num(a.cant_min_precio_manual)}+ u.) · ${etiqEsp}</span><br/>${badgeMargenConsulta(pEsp, costo, margMin)}`
+              : `<span class="badge warn" title="El precio especial aplica únicamente en ${etiqEsp}">${etiqEsp}</span>`;
+          }
+        }
+
+        const tdAccion = puedeCargar
+          ? `<td><button type="button" class="btn-primary" style="padding:4px 9px; font-size:0.78rem;" onclick="llevarArticuloAPedido('${escHtml(a.cod)}')">+ Pedido</button></td>`
+          : '';
+
+        return `<tr>
+          <td class="mono">${escHtml(a.cod)}</td>
+          <td>${escHtml(a.nombre)}</td>
+          <td class="mono">${Math.max(1, num(a.uxb) || 1)}</td>
+          ${tdCosto}
+          <td class="mono">$${fmtPesos(pLista)}${mgListaHtml}</td>
+          <td class="mono">${esc2}</td>
+          <td class="mono">${esc3}</td>
+          <td>${espHtml}</td>
+          ${tdAccion}
+        </tr>`;
+      }).join('') + (filtrados.length > limite
+        ? `<tr><td colspan="${totalCols}" style="text-align:center; color:#71717a;">Mostrando ${limite} de ${filtrados.length.toLocaleString('es-AR')} resultados. Refiná la búsqueda para ver más.</td></tr>`
+        : '');
+    }
+
+    function llevarArticuloAPedido(cod) {
+      if (rolActivo !== 'equipo') return;
+      const modConsulta = normModalidad(document.getElementById('consultaModalidad')?.value);
+      if (pedidoItems.length === 0) {
+        document.getElementById('pedModalidad').value = modConsulta;
+        actualizarTextoModalidadPedido();
+      }
+      showTab('carga', document.getElementById('tabBtnCarga'));
+      document.getElementById('artCodigo').value = cod;
+      alBuscarArticulo();
+      document.getElementById('artCant').focus();
+    }
+
+    function actualizarTextoModalidadPedido() {
+      const mod = normModalidad(document.getElementById('pedModalidad')?.value);
+      const msg = document.getElementById('modMsg');
+      const lbl = document.getElementById('lblModalidadTotal');
+      if (msg) {
+        msg.textContent = mod === 'SALON'
+          ? 'Precios de Salón (sin recargo del 5% + precios especiales habilitados para Salón).'
+          : 'Precios de Reparto (lista vigente + precios especiales habilitados para Reparto).';
+      }
+      if (lbl) lbl.textContent = etiquetaModalidad(mod);
+    }
+
+    function alCambiarModalidadPedido() {
+      const mod = normModalidad(document.getElementById('pedModalidad')?.value);
+      actualizarTextoModalidadPedido();
+
+      if (pedidoItems.length > 0) {
+        pedidoItems = pedidoItems.map(it => {
+          const art = buscarArticuloPorCod(it.cod);
+          if (!art) return it;
+          const res = resolverPrecioVenta(art, it.unidSale, mod);
+          return { ...it, precio_unit: res.precio };
+        });
+        renderPedidoEquipo();
+      }
+      alCambiarParametros();
+    }
+
+    function alBuscarArticulo() {
+      filtrarSelectorArticulo();
+      alCambiarParametros();
+    }
+
+    function filtrarSelectorArticulo() {
+      const qRaw = normCod(document.getElementById('artCodigo').value);
+      const q = qRaw.toLowerCase();
+      const sel = document.getElementById('artSelector');
+      if (cargandoMaestros && !articulosLista.length) {
+        sel.innerHTML = '<option value="">⏳ Cargando artículos...</option>';
+        return;
+      }
+      const exacto = buscarArticuloPorCod(qRaw);
+      const codExacto = exacto ? exacto.cod : '';
+      const codsBarra = q ? (barrasMap.get(qRaw) || barrasMap.get(qRaw.replace(/^0+/, '')) || []) : [];
+      const setBarra = new Set(codsBarra.map(String));
+      const coincidencias = q
+        ? articulosLista.filter(a =>
+            a.cod.toLowerCase().includes(q) ||
+            String(a.nombre || '').toLowerCase().includes(q) ||
+            setBarra.has(a.cod)
+          ).slice(0, 100)
+        : articulosLista.slice(0, 100);
+
+      sel.innerHTML = '<option value="">— Elegir artículo (' + coincidencias.length + ') —</option>' +
+        coincidencias.map(a => `<option value="${a.cod}" ${a.cod === codExacto ? 'selected' : ''}>${a.cod} — ${a.nombre}</option>`).join('');
+    }
+
+    function seleccionarDesdeCombo() {
+      const cod = normCod(document.getElementById('artSelector').value);
+      if (!cod) return;
+      document.getElementById('artCodigo').value = cod;
+      alCambiarParametros();
+    }
+
+    async function buscarCliente() {
+      const cod = normCod(document.getElementById('cliEntidad').value);
+      if (!cod) {
+        document.getElementById('cliNombre').value = '';
+        document.getElementById('cliDireccion').value = '';
+        document.getElementById('cliMsg').textContent = 'Ingresá ENTIDAD para autocompletar.';
+        return;
+      }
+      let c = clientesMap.get(cod);
+      if (!c) {
+        const { data } = await db.from('clientes').select('*').eq('entidad', cod).maybeSingle();
+        if (data) { c = data; clientesMap.set(cod, c); }
+      }
+      if (c) {
+        document.getElementById('cliNombre').value = c.nombre || '';
+        document.getElementById('cliDireccion').value = [c.direccion, c.localidad].filter(Boolean).join(' - ');
+        document.getElementById('cliMsg').innerHTML = '<span class="ok-txt">Cliente encontrado ✓</span>';
+      } else {
+        document.getElementById('cliNombre').value = '';
+        document.getElementById('cliDireccion').value = '';
+        document.getElementById('cliMsg').textContent = 'No encontrado. Usá "+ Cliente nuevo".';
+      }
+      actualizarSelectorAgregado();
+    }
+
+    function toggleNuevoCliente(force) {
+      const box = document.getElementById('boxNuevoCliente');
+      const show = typeof force === 'boolean' ? force : !box.classList.contains('show');
+      box.classList.toggle('show', show);
+      if (show) document.getElementById('ncEntidad').value = normCod(document.getElementById('cliEntidad').value);
+    }
+
+    async function guardarClienteNuevo() {
+      const entidad = normCod(document.getElementById('ncEntidad').value);
+      const nombre = String(document.getElementById('ncNombre').value || '').trim();
+      if (!entidad || !nombre) return alert('Completá ENTIDAD y NOMBRE.');
+      const cli = {
+        entidad,
+        nombre,
+        direccion: String(document.getElementById('ncDireccion').value || '').trim(),
+        localidad: String(document.getElementById('ncLocalidad').value || '').trim(),
+        telefono: String(document.getElementById('ncTelefono').value || '').trim()
+      };
+      const { error } = await db.from('clientes').upsert(cli);
+      if (error) return alert('Error guardando cliente: ' + error.message);
+      clientesMap.set(entidad, cli);
+      document.getElementById('cliEntidad').value = entidad;
+      buscarCliente();
+      toggleNuevoCliente(false);
+    }
+
+    function resolverPrecioEscala(art, unidRef, modalidad = 'REPARTO') {
+      let base = num(art.precio_uni);
+      if (num(art.cant3) > 0 && unidRef >= num(art.cant3) && num(art.precio3) > 0) {
+        base = num(art.precio3);
+      } else if (num(art.cant2) > 0 && unidRef >= num(art.cant2) && num(art.precio2) > 0) {
+        base = num(art.precio2);
+      }
+      return precioSegunModalidad(base, modalidad);
+    }
+
+    function resolverPrecioVenta(art, unidRef, modalidad = 'REPARTO') {
+      const modEsp = normModalidadEspecial(art.modalidad_precio_especial);
+      const aplicaEnMod = aplicaEspecialEnModalidad(modEsp, modalidad);
+      const editable = !!art.precio_editable;
+      const piso = num(art.precio_manual_piso);
+      const cantMin = num(art.cant_min_precio_manual);
+      const cumpleEspecial = aplicaEnMod && editable && piso > 0 && unidRef >= cantMin;
+
+      if (cumpleEspecial) {
+        return { precio: piso, esEspecial: true, editable, piso, cantMin, modEsp, aplicaEnMod };
+      }
+      return {
+        precio: resolverPrecioEscala(art, unidRef, modalidad),
+        esEspecial: false,
+        editable,
+        piso,
+        cantMin,
+        modEsp,
+        aplicaEnMod
+      };
+    }
+
+    function buscarArticuloPorCod(rawCod) {
+      const cod = normCod(rawCod);
+      if (!cod) return null;
+      if (articulosMap.has(cod)) return articulosMap.get(cod);
+      const sinCeros = cod.replace(/^0+/, '');
+      if (sinCeros && articulosMap.has(sinCeros)) return articulosMap.get(sinCeros);
+
+      const codsPorBarra = barrasMap.get(cod) || (sinCeros ? barrasMap.get(sinCeros) : null);
+      if (codsPorBarra && codsPorBarra.length === 1) {
+        return articulosMap.get(codsPorBarra[0]) || null;
+      }
+      if (codsPorBarra && codsPorBarra.length > 1) {
+        return null;
+      }
+
+      return articulosLista.find(a => a.cod.toLowerCase() === cod.toLowerCase()) || null;
+    }
+
+    function alCambiarParametros() {
+      const cod = normCod(document.getElementById('artCodigo').value);
+      const art = buscarArticuloPorCod(cod);
+      const precioEl = document.getElementById('artPrecio');
+      const modalidad = normModalidad(document.getElementById('pedModalidad')?.value);
+      precioEl.readOnly = true;
+
+      if (!art) {
+        document.getElementById('artUxb').value = 1;
+        precioEl.value = '';
+        if (cod) {
+          const cantCoinc = document.getElementById('artSelector').options.length - 1;
+          const sinCeros = cod.replace(/^0+/, '');
+          const colision = barrasMap.get(cod) || (sinCeros ? barrasMap.get(sinCeros) : null);
+          if (colision && colision.length > 1) {
+            document.getElementById('artInfo').innerHTML =
+              `<span class="err-txt">La barra ${escHtml(cod)} corresponde a ${colision.length} artículos (${escHtml(colision.join(', '))}). Elegí el correcto en el desplegable.</span>`;
+          } else if (cantCoinc > 0) {
+            document.getElementById('artInfo').textContent = `Encontramos ${cantCoinc} coincidencia(s). Elegí el artículo en el desplegable.`;
+          } else {
+            document.getElementById('artInfo').innerHTML = `<span class="err-txt">No se encontró "${escHtml(cod)}" en artículos ni en códigos de barras.</span>`;
+          }
+        } else {
+          document.getElementById('artInfo').textContent = 'Escribí el COD exacto o buscá por nombre y elegilo en el desplegable.';
+        }
+        return;
+      }
+
+      const uxb = Math.max(1, num(art.uxb) || 1);
+      document.getElementById('artUxb').value = uxb;
+      const tipo = document.getElementById('artTipo').value;
+      const cant = num(document.getElementById('artCant').value);
+      const totalUnid = calcUnid(cant, tipo, uxb);
+
+      const res = resolverPrecioVenta(art, totalUnid, modalidad);
+      precioEl.value = res.precio;
+
+      let extraInfo = ` | ${etiquetaModalidad(modalidad)}`;
+      if (res.esEspecial) {
+        extraInfo += ` | ⭐ Precio especial aplicado ($${fmtPesos(res.piso)} desde ${res.cantMin} unid. · ${etiquetaModalidadEspecial(res.modEsp)})`;
+      } else if (res.aplicaEnMod && res.editable && res.piso > 0 && res.cantMin > 0) {
+        extraInfo += ` | 🔒 Precio especial ($${fmtPesos(res.piso)}) disponible desde ${res.cantMin} unid.`;
+      } else if (!res.aplicaEnMod && res.editable && res.piso > 0) {
+        extraInfo += ` | ℹ️ Precio especial habilitado solo para ${etiquetaModalidadEspecial(res.modEsp)}`;
+      }
+
+      document.getElementById('artInfo').textContent =
+        `${art.cod} — ${art.nombre} | UXB: ${uxb} | Total: ${totalUnid} unid.${extraInfo}`;
+    }
+
+    function agregarItem() {
+      const art = buscarArticuloPorCod(document.getElementById('artCodigo').value);
+      if (!art) return alert('Elegí un artículo válido por COD o desde el desplegable.');
+      const tipo = document.getElementById('artTipo').value;
+      const uxb = Math.max(1, num(art.uxb) || 1);
+      const cant = num(document.getElementById('artCant').value);
+      const faltante = 0;
+      const unidSale = calcUnid(cant, tipo, uxb);
+      const modalidad = normModalidad(document.getElementById('pedModalidad')?.value);
+
+      const res = resolverPrecioVenta(art, unidSale, modalidad);
+      const precioEl = document.getElementById('artPrecio');
+
+      pedidoItems.push({
+        cod: art.cod,
+        nombre: art.nombre,
+        tipo,
+        uxb,
+        cant,
+        faltante,
+        unidSale,
+        costo_iva: num(art.costo_iva),
+        precio_unit: res.precio
+      });
+
+      document.getElementById('artCodigo').value = '';
+      document.getElementById('artSelector').value = '';
+      document.getElementById('artUxb').value = 1;
+      document.getElementById('artCant').value = 1;
+      precioEl.value = '';
+      precioEl.readOnly = true;
+      document.getElementById('artInfo').innerHTML = '<span class="ok-txt">Artículo agregado ✓</span>';
+      filtrarSelectorArticulo();
+      renderPedidoEquipo();
+    }
+
+    function renderPedidoEquipo() {
+      let tot = 0;
+      document.getElementById('tablaPedido').innerHTML = pedidoItems.map((it, idx) => {
+        const sub = it.unidSale * it.precio_unit;
+        tot += sub;
+        return `<tr>
+          <td class="mono">${escHtml(it.cod)}</td><td>${escHtml(it.nombre)}</td><td>${escHtml(it.tipo)}</td><td class="mono">${it.uxb}</td>
+          <td class="mono">${it.cant}</td><td class="mono">${it.unidSale}</td>
+          <td class="mono">$${it.precio_unit.toFixed(2)}</td><td class="mono">$${sub.toFixed(2)}</td>
+          <td><button type="button" class="btn-danger" style="padding:4px 8px;" onclick="pedidoItems.splice(${idx},1);renderPedidoEquipo();">✕</button></td>
+        </tr>`;
+      }).join('');
+      document.getElementById('totVentaEquipo').textContent = tot.toFixed(2);
+    }
+
+    // ==================== AGREGADOS Y MARGEN CONSOLIDADO ====================
+    function viajeEsConcretado(viajeId) {
+      if (!viajeId) return false;
+      const v = viajesCache.find(x => x.id === viajeId);
+      return !!(v && String(v.estado || '').toUpperCase() === 'CONCRETADO');
+    }
+
+    function obtenerAgregadosDe(pedidoPadreId, incluirRechazados = false) {
+      if (!pedidoPadreId) return [];
+      return pedidosCache.filter(p =>
+        p.pedido_padre_id === pedidoPadreId &&
+        (incluirRechazados || p.estado_admin !== 'RECHAZADO')
+      );
+    }
+
+    function obtenerPedidoPadre(p) {
+      if (!p || !p.pedido_padre_id) return null;
+      return pedidosCache.find(x => x.id === p.pedido_padre_id) || null;
+    }
+
+    function obtenerGrupoPedido(p) {
+      if (!p) return { padre: null, agregados: [], todos: [] };
+      const padre = p.pedido_padre_id ? (obtenerPedidoPadre(p) || p) : p;
+      const agregados = padre.pedido_padre_id ? [] : obtenerAgregadosDe(padre.id, false);
+      const todos = [];
+      if (padre.estado_admin !== 'RECHAZADO' || padre.id === p.id) todos.push(padre);
+      agregados.forEach(a => {
+        if (!todos.some(t => t.id === a.id)) todos.push(a);
+      });
+      if (!todos.some(t => t.id === p.id)) todos.push(p);
+      return { padre, agregados, todos };
+    }
+
+    function metricasConsolidadas(p) {
+      const grp = obtenerGrupoPedido(p);
+      let ventaBruta = 0, venta = 0, costo = 0, falt = 0, dev = 0, devMonto = 0, unidTotal = 0;
+      grp.todos.forEach(item => {
+        const m = metricasPed(item);
+        ventaBruta += m.ventaBruta;
+        venta += m.venta;
+        costo += m.costo;
+        falt += m.falt;
+        dev += m.dev;
+        devMonto += m.devMonto;
+        unidTotal += m.unidTotal;
+      });
+      const gan = venta - costo;
+      const marg = venta > 0 ? (gan / venta) * 100 : 0;
+      return {
+        ventaBruta, venta, costo, gan, marg, falt, dev, devMonto, unidTotal,
+        esGrupo: grp.todos.length > 1,
+        cantAgregados: grp.agregados.length,
+        padre: grp.padre,
+        agregados: grp.agregados,
+        todos: grp.todos
+      };
+    }
+
+    function pedidosElegiblesParaAgregado(entidadRaw) {
+      const ent = normCod(entidadRaw);
+      if (!ent || ent === '-') return [];
+      return pedidosCache.filter(p =>
+        normCod(p.entidad) === ent &&
+        !p.pedido_padre_id &&
+        p.estado_admin !== 'RECHAZADO' &&
+        !p.viaje_id
+      );
+    }
+
+    function actualizarSelectorAgregado() {
+      const box = document.getElementById('boxAgregadoDetectado');
+      const sel = document.getElementById('selPedidoPadre');
+      if (!box || !sel) return;
+
+      if (pedidoEditandoId) {
+        box.classList.remove('show');
+        return;
+      }
+
+      const ent = normCod(document.getElementById('cliEntidad')?.value);
+      const elegibles = pedidosElegiblesParaAgregado(ent);
+
+      if (pedidoPadreSeleccionado && !elegibles.some(p => p.id === pedidoPadreSeleccionado)) {
+        pedidoPadreSeleccionado = null;
+      }
+
+      if (!elegibles.length) {
+        box.classList.remove('show');
+        sel.innerHTML = '<option value="">Pedido nuevo independiente</option>';
+        actualizarBannerEdicion();
+        return;
+      }
+
+      box.classList.add('show');
+      sel.innerHTML = '<option value="">Pedido nuevo independiente</option>' +
+        elegibles.map(p => {
+          const m = metricasPed(p);
+          return `<option value="${escHtml(p.id)}" ${p.id === pedidoPadreSeleccionado ? 'selected' : ''}>📎 AGREGADO a ${escHtml(p.id)} (${formatoFechaHora(p)} · ${etiquetaModalidad(p.modalidad)} · ${p.estado_admin} · $${m.venta.toFixed(0)})</option>`;
+        }).join('');
+      actualizarBannerEdicion();
+    }
+
+    function alCambiarPedidoPadre() {
+      const val = document.getElementById('selPedidoPadre')?.value || '';
+      pedidoPadreSeleccionado = val || null;
+      if (pedidoPadreSeleccionado) {
+        const padre = pedidosCache.find(x => x.id === pedidoPadreSeleccionado);
+        if (padre) {
+          document.getElementById('pedModalidad').value = normModalidad(padre.modalidad);
+          alCambiarModalidadPedido();
+        }
+      }
+      actualizarBannerEdicion();
+    }
+
+    function limpiarSeleccionAgregado() {
+      pedidoPadreSeleccionado = null;
+      const sel = document.getElementById('selPedidoPadre');
+      if (sel) sel.value = '';
+      actualizarBannerEdicion();
+    }
+
+    function iniciarAgregadoParaPedido(padreId) {
+      const padre = pedidosCache.find(x => x.id === padreId);
+      if (!padre) return;
+      if (padre.viaje_id) {
+        return alert('Este pedido ya tiene un viaje asignado en Ruteo. No se le pueden sumar agregados.');
+      }
+      if (padre.estado_admin === 'RECHAZADO') {
+        return alert('No se puede hacer un agregado sobre un pedido rechazado.');
+      }
+      pedidoEditandoId = null;
+      pedidoItems = [];
+      pedidoPadreSeleccionado = padre.id;
+      document.getElementById('cliEntidad').value = padre.entidad || '';
+      document.getElementById('cliNombre').value = padre.nombre_cliente || '';
+      document.getElementById('cliDireccion').value = padre.direccion_cliente || '';
+      document.getElementById('pedOperador').value = usuarioActivo || padre.operador || '';
+      document.getElementById('pedModalidad').value = normModalidad(padre.modalidad);
+      actualizarTextoModalidadPedido();
+      renderPedidoEquipo();
+      buscarCliente();
+      showTab('carga', document.getElementById('tabBtnCarga'));
+      setTimeout(() => document.getElementById('artCodigo')?.focus(), 80);
+    }
+
+    function actualizarBannerEdicion() {
+      const banner = document.getElementById('bannerEdicionPedido');
+      const txt = document.getElementById('txtBannerEdicion');
+      const btnEnviar = document.getElementById('btnEnviarPedido');
+      if (pedidoEditandoId) {
+        banner.classList.add('show');
+        txt.textContent = `⚠️ Editando pedido ${pedidoEditandoId}. Agregá o quitá mercadería y guardá los cambios.`;
+        btnEnviar.textContent = '🔄 Guardar cambios y reenviar a Admin';
+      } else if (pedidoPadreSeleccionado) {
+        banner.classList.remove('show');
+        btnEnviar.textContent = `📎 Enviar AGREGADO de ${pedidoPadreSeleccionado} y copiar WhatsApp`;
+      } else {
+        banner.classList.remove('show');
+        btnEnviar.textContent = '📤 Enviar pedido y copiar WhatsApp';
+      }
+    }
+
+    function cancelarEdicionPedido() {
+      pedidoEditandoId = null;
+      pedidoPadreSeleccionado = null;
+      pedidoItems = [];
+      actualizarBannerEdicion();
+      limpiarPedido();
+    }
+
+    function cargarPedidoParaEditar(id) {
+      const p = pedidosCache.find(x => x.id === id);
+      if (!p) return;
+      if (p.viaje_id) {
+        return alert('Este pedido ya está asignado a un viaje en Ruteo y no se puede editar.');
+      }
+      if (p.estado_admin !== 'REVISAR' && p.estado_admin !== 'PENDIENTE') {
+        return alert('Este pedido ya fue aprobado. Si necesitás sumar mercadería y todavía no tiene viaje, usá el botón "➕ Agregado".');
+      }
+
+      pedidoEditandoId = p.id;
+      pedidoPadreSeleccionado = null;
+      document.getElementById('cliEntidad').value = p.entidad || '';
+      document.getElementById('cliNombre').value = p.nombre_cliente || '';
+      document.getElementById('cliDireccion').value = p.direccion_cliente || '';
+      document.getElementById('pedOperador').value = p.operador || usuarioActivo || '';
+      document.getElementById('pedModalidad').value = normModalidad(p.modalidad);
+      actualizarTextoModalidadPedido();
+
+      pedidoItems = (p.items || []).map(it => ({
+        cod: normCod(it.cod),
+        nombre: it.nombre,
+        tipo: it.tipo || 'u',
+        uxb: Math.max(1, num(it.uxb) || 1),
+        cant: num(it.cant),
+        faltante: num(it.faltante),
+        unidSale: calcUnid(it.cant, it.tipo || 'u', it.uxb),
+        costo_iva: num(it.costo_iva),
+        precio_unit: num(it.precio_unit)
+      }));
+
+      actualizarBannerEdicion();
+      renderPedidoEquipo();
+      buscarCliente();
+      showTab('carga', document.getElementById('tabBtnCarga'));
+    }
+
+    async function guardarPedidoEnNube() {
+      if (!pedidoItems.length) return alert('Agregá al menos un artículo.');
+      const entidad = normCod(document.getElementById('cliEntidad').value) || '-';
+      const nombreCliente = String(document.getElementById('cliNombre').value || '').trim() || 'Sin nombre';
+      const dirCliente = String(document.getElementById('cliDireccion').value || '').trim() || '-';
+      const operador = String(document.getElementById('pedOperador').value || usuarioActivo || '').trim() || '-';
+      const modalidad = normModalidad(document.getElementById('pedModalidad')?.value);
+      const hora = new Date().toTimeString().slice(0, 5);
+
+      const esEdicion = !!pedidoEditandoId;
+      const esAgregado = !esEdicion && !!pedidoPadreSeleccionado;
+      const id = esEdicion ? pedidoEditandoId : ('PED-' + Date.now());
+
+      if (esAgregado) {
+        const padre = pedidosCache.find(x => x.id === pedidoPadreSeleccionado);
+        if (!padre || padre.viaje_id || normCod(padre.entidad) !== entidad) {
+          return alert('El pedido principal ya no está disponible para agregados (puede haberse asignado a un viaje). Refrescá o cargalo como pedido nuevo.');
+        }
+      }
+
+      if (esEdicion) {
+        const { error: eUpd } = await db.from('pedidos').update({
+          hora,
+          entidad,
+          nombre_cliente: nombreCliente,
+          direccion_cliente: dirCliente,
+          operador,
+          modalidad,
+          estado_admin: 'PENDIENTE',
+          armado: false
+        }).eq('id', id);
+        if (eUpd) return alert('Error actualizando pedido: ' + eUpd.message);
+
+        const { error: eDel } = await db.from('pedido_items').delete().eq('pedido_id', id);
+        if (eDel) return alert('Error actualizando ítems del pedido: ' + eDel.message);
+      } else {
+        const payloadNuevo = {
+          id, hora, entidad, nombre_cliente: nombreCliente, direccion_cliente: dirCliente,
+          operador, modalidad, estado_admin: 'PENDIENTE', armado: false,
+          pedido_padre_id: esAgregado ? pedidoPadreSeleccionado : null,
+          sucursal: sucursalActiva
+        };
+        const { error: e1 } = await db.from('pedidos').insert(payloadNuevo);
+        if (e1) return alert('Error guardando pedido: ' + e1.message);
+      }
+
+      const filasItems = pedidoItems.map(it => ({
+        pedido_id: id, cod: it.cod, nombre: it.nombre, tipo: it.tipo, uxb: it.uxb,
+        cant: it.cant, faltante: 0, unid_sale: it.unidSale,
+        costo_iva: it.costo_iva, precio_unit: it.precio_unit
+      }));
+      const { error: e2 } = await db.from('pedido_items').insert(filasItems);
+      if (e2) return alert('Error guardando ítems: ' + e2.message);
+
+      const totEst = pedidoItems.reduce((acc, it) => acc + (it.unidSale * it.precio_unit), 0);
+      const etiquetaAccion = esEdicion
+        ? 'PEDIDO CORREGIDO / ACTUALIZADO'
+        : (esAgregado ? `AGREGADO DE ${pedidoPadreSeleccionado}` : 'NUEVO PEDIDO');
+      const msg = `*${(empresaNombreActual || EMPRESA_NOMBRE).toUpperCase()} — ${etiquetaAccion} (${etiquetaModalidad(modalidad).toUpperCase()}) — Entidad ${entidad}* (${nombreCliente})\nDir: ${dirCliente}\nCargó: ${operador}\nÍtems: ${pedidoItems.length} | Total Est.: $${totEst.toFixed(2)}`;
+
+      const copiadoOk = await copiarTextoSeguro(msg);
+      const boxWa = document.getElementById('boxWhatsappEquipo');
+      const txtWa = document.getElementById('txtWhatsappEquipo');
+      const estWa = document.getElementById('estadoCopiaWa');
+      txtWa.value = msg;
+      boxWa.classList.add('show');
+      if (copiadoOk) {
+        estWa.className = 'ok-txt';
+        estWa.textContent = esEdicion
+          ? 'Pedido actualizado, reenviado a Admin y copiado al portapapeles ✓'
+          : (esAgregado ? 'Agregado transmitido y copiado al portapapeles ✓' : 'Pedido transmitido y texto copiado al portapapeles ✓');
+      } else {
+        estWa.className = 'err-txt';
+        estWa.textContent = 'Pedido transmitido. Tocá "Copiar texto ahora" o mantené presionado el texto:';
+      }
+
+      pedidoEditandoId = null;
+      pedidoPadreSeleccionado = null;
+      pedidoItems = [];
+      actualizarBannerEdicion();
+      renderPedidoEquipo();
+      await cargarPedidosDesdeNube();
+    }
+
+    async function copiarTextoManualWa() {
+      const txt = document.getElementById('txtWhatsappEquipo').value;
+      const ok = await copiarTextoSeguro(txt);
+      const estWa = document.getElementById('estadoCopiaWa');
+      if (ok) {
+        estWa.className = 'ok-txt';
+        estWa.textContent = 'Texto copiado al portapapeles ✓';
+      } else {
+        document.getElementById('txtWhatsappEquipo').focus();
+        document.getElementById('txtWhatsappEquipo').select();
+        estWa.className = 'err-txt';
+        estWa.textContent = 'Texto seleccionado: mantené apretado y tocá Copiar.';
+      }
+    }
+
+    function limpiarPedido() {
+      pedidoItems = [];
+      pedidoPadreSeleccionado = null;
+      document.getElementById('cliEntidad').value = '';
+      document.getElementById('pedModalidad').value = 'REPARTO';
+      actualizarTextoModalidadPedido();
+      buscarCliente();
+      alCambiarParametros();
+      renderPedidoEquipo();
+    }
+
+    async function cargarPedidosDesdeNube() {
+      const [peds, items] = await Promise.all([
+        traerTodosLosRegistros('pedidos', 'creado_en', false),
+        traerTodosLosRegistros('pedido_items', 'id', true)
+      ]);
+      const mapItems = new Map();
+      items.forEach(it => {
+        if (!mapItems.has(it.pedido_id)) mapItems.set(it.pedido_id, []);
+        mapItems.get(it.pedido_id).push(it);
+      });
+      pedidosCache = peds.map(p => ({ ...p, modalidad: normModalidad(p.modalidad), items: mapItems.get(p.id) || [] }));
+      actualizarSelectorAgregado();
+      renderMisPedidos();
+      renderAdmin();
+      renderArmador();
+      renderRuteo();
+      renderConcretados();
+    }
+
+    async function cargarViajesDesdeNube() {
+      const { data, error } = await db.from('viajes').select('*').order('creado_en', { ascending: false });
+      if (error) {
+        console.error('Error cargando viajes:', error);
+        return;
+      }
+      viajesCache = data || [];
+      renderRuteo();
+      renderConcretados();
+    }
+
+    async function recargarRuteo() {
+      await Promise.all([cargarPedidosDesdeNube(), cargarViajesDesdeNube()]);
+    }
+
+    function limpiarFiltrosMisPedidos() {
+      document.getElementById('vendFechaDesde').value = '';
+      document.getElementById('vendFechaHasta').value = '';
+      document.getElementById('vendFiltroCliente').value = '';
+      document.getElementById('vendFiltroEstado').value = 'TODOS';
+      renderMisPedidos();
+    }
+
+    function obtenerPedidosVendedor() {
+      const u = String(usuarioActivo || '').trim().toLowerCase();
+      return pedidosCache.filter(p => {
+        if (rolActivo === 'admin') return true;
+        return String(p.operador || '').trim().toLowerCase() === u;
+      });
+    }
+
+    function renderMisPedidos() {
+      const tbody = document.getElementById('tablaMisPedidos');
+      if (!tbody) return;
+
+      const propios = obtenerPedidosVendedor();
+      const total = propios.length;
+      const revisar = propios.filter(p => p.estado_admin === 'REVISAR').length;
+      const aprobados = propios.filter(p => p.estado_admin === 'APROBADO').length;
+      const armados = propios.filter(p => p.estado_admin === 'APROBADO' && p.armado).length;
+      const conFalt = propios.filter(p => metricasPed(p).falt > 0).length;
+
+      document.getElementById('kpiVendTotal').textContent = total;
+      document.getElementById('kpiVendRevisar').textContent = revisar;
+      document.getElementById('kpiVendAprobados').textContent = `${aprobados} / ${armados}`;
+      document.getElementById('kpiVendFaltantes').textContent = conFalt;
+
+      const tabBtn = document.getElementById('tabBtnMisPedidos');
+      if (tabBtn) {
+        tabBtn.textContent = revisar > 0 ? `📦 Mis Pedidos (${revisar} ⚠️)` : '📦 Mis Pedidos';
+      }
+
+      const desde = document.getElementById('vendFechaDesde').value;
+      const hasta = document.getElementById('vendFechaHasta').value;
+      const cli = document.getElementById('vendFiltroCliente').value.trim();
+      const est = document.getElementById('vendFiltroEstado').value;
+
+      const filtrados = propios.filter(p => {
+        if (!cumpleFiltroComun(p, desde, hasta, cli, 'TODOS', 'TODOS')) return false;
+        if (est !== 'TODOS' && p.estado_admin !== est) return false;
+        return true;
+      });
+
+      tbody.innerHTML = filtrados.length ? filtrados.map(p => {
+        const m = metricasPed(p);
+        const faltBadge = m.falt > 0
+          ? `<span class="badge bad">${m.falt} falt.</span>`
+          : '<span style="color:#a1a1aa;">0</span>';
+        const armadoTxt = p.estado_admin !== 'APROBADO'
+          ? '<span style="color:#a1a1aa;">—</span>'
+          : (viajeEsConcretado(p.viaje_id)
+              ? '<span class="badge ok">🚚 Entregado</span>'
+              : (p.armado ? '<span class="badge ok">✅ ARMADO</span>' : '<span class="badge warn">⏳ Pend.</span>'));
+        const cantAgreg = !p.pedido_padre_id ? obtenerAgregadosDe(p.id).length : 0;
+        const badgeVinc = p.pedido_padre_id
+          ? `<br/><span class="badge agreg" style="margin-top:3px;">📎 Agreg. de ${escHtml(p.pedido_padre_id)}</span>`
+          : (cantAgreg > 0 ? `<br/><span class="badge agreg" style="margin-top:3px;">+${cantAgreg} agreg.</span>` : '');
+        const puedeEditar = (p.estado_admin === 'REVISAR' || p.estado_admin === 'PENDIENTE') && !p.viaje_id;
+        const puedeAgregar = !p.pedido_padre_id && p.estado_admin !== 'RECHAZADO' && !p.viaje_id;
+        const btns = [];
+        if (puedeEditar) btns.push(`<button type="button" class="btn-orange" style="padding:4px 8px; font-size:0.76rem;" onclick="cargarPedidoParaEditar('${p.id}')">✏️ Editar</button>`);
+        if (puedeAgregar) btns.push(`<button type="button" class="btn-outline" style="padding:4px 8px; font-size:0.76rem;" onclick="iniciarAgregadoParaPedido('${p.id}')">➕ Agregado</button>`);
+        btns.push(`<button type="button" class="btn-primary" style="padding:4px 8px; font-size:0.76rem;" onclick="abrirVendDetalle('${p.id}')">👁️ Ver</button>`);
+        const btnAccion = btns.join(' ');
+        return `<tr>
+          <td class="mono">${formatoFechaHora(p)}</td>
+          <td>${badgeModalidad(p.modalidad)}</td>
+          <td class="mono">${escHtml(p.entidad)}</td>
+          <td>${escHtml(p.nombre_cliente)}${badgeVinc}</td>
+          <td class="mono">${(p.items || []).length}</td>
+          <td class="mono">$${m.venta.toFixed(2)}</td>
+          <td>${faltBadge}</td>
+          <td>${badgeEst(p.estado_admin)}</td>
+          <td>${armadoTxt}</td>
+          <td>${btnAccion}</td>
+        </tr>`;
+      }).join('') : '<tr><td colspan="10" style="text-align:center; color:#71717a;">No hay pedidos para mostrar con esos filtros.</td></tr>';
+    }
+
+    function abrirVendDetalle(id) {
+      const p = pedidosCache.find(x => x.id === id);
+      if (!p) return;
+      vendIdActual = id;
+      const m = metricasPed(p);
+      document.getElementById('boxVendDetalle').classList.add('show');
+      document.getElementById('tituloVendDetalle').textContent = `Pedido ${p.id} — Entidad ${p.entidad} (${p.nombre_cliente})`;
+      document.getElementById('metaVendDetalle').textContent =
+        `Modalidad: ${etiquetaModalidad(p.modalidad)} | Estado: ${p.estado_admin} | Armado: ${p.armado ? 'ARMADO' : 'PENDIENTE'} | Faltantes: ${m.falt} | Total estimado: $${m.venta.toFixed(2)}`;
+
+      const btnEdit = document.getElementById('btnVendEditarDesdeDetalle');
+      if (btnEdit) btnEdit.style.display = ((p.estado_admin === 'REVISAR' || p.estado_admin === 'PENDIENTE') && !p.viaje_id) ? 'inline-block' : 'none';
+
+      document.getElementById('tablaVendDetalle').innerHTML = (p.items || []).map(it => {
+        const sale = Math.max(0, calcUnid(it.cant, it.tipo, it.uxb) - calcUnid(it.faltante, it.tipo, it.uxb));
+        const subV = sale * num(it.precio_unit);
+        const faltHtml = num(it.faltante) > 0
+          ? `<span class="badge bad">${it.faltante}</span>`
+          : '0';
+        return `<tr>
+          <td class="mono">${escHtml(it.cod)}</td>
+          <td>${escHtml(it.nombre)}</td>
+          <td>${escHtml(it.tipo)}</td>
+          <td class="mono">${it.uxb}</td>
+          <td class="mono">${it.cant}</td>
+          <td class="mono">${faltHtml}</td>
+          <td class="mono">${sale}</td>
+          <td class="mono">$${num(it.precio_unit).toFixed(2)}</td>
+          <td class="mono">$${subV.toFixed(2)}</td>
+        </tr>`;
+      }).join('');
+    }
+
+    function metricasPed(p) {
+      let ventaBruta = 0, venta = 0, costo = 0, falt = 0, dev = 0, devMonto = 0, unidTotal = 0;
+      (p.items || []).forEach(it => {
+        const sale = Math.max(0, calcUnid(it.cant, it.tipo, it.uxb) - calcUnid(it.faltante, it.tipo, it.uxb));
+        const devUnid = Math.min(sale, calcUnid(it.devolucion, it.tipo, it.uxb));
+        const neto = Math.max(0, sale - devUnid);
+        const pUnit = num(it.precio_unit);
+        if (num(it.faltante) > 0) falt++;
+        if (num(it.devolucion) > 0) dev++;
+        unidTotal += neto;
+        ventaBruta += sale * pUnit;
+        devMonto += devUnid * pUnit;
+        venta += neto * pUnit;
+        costo += neto * num(it.costo_iva);
+      });
+      const gan = venta - costo;
+      const marg = venta > 0 ? (gan / venta) * 100 : 0;
+      return { ventaBruta, venta, costo, gan, marg, falt, dev, devMonto, unidTotal };
+    }
+
+    function badgeEst(est) {
+      if (est === 'APROBADO') return '<span class="badge ok">✅ APROBADO</span>';
+      if (est === 'REVISAR') return '<span class="badge warn">⚠️ ANALIZAR</span>';
+      if (est === 'RECHAZADO') return '<span class="badge bad">❌ RECHAZADO</span>';
+      return '<span class="badge pend">🕒 PENDIENTE</span>';
+    }
+
+    function cumpleFiltroComun(p, desde, hasta, clienteTxt, faltFiltro, modFiltro = 'TODOS') {
+      const fPed = fechaLocalIso(p.creado_en);
+      if (desde && (!fPed || fPed < desde)) return false;
+      if (hasta && (!fPed || fPed > hasta)) return false;
+      if (modFiltro !== 'TODOS' && normModalidad(p.modalidad) !== modFiltro) return false;
+      if (clienteTxt) {
+        const q = clienteTxt.toLowerCase();
+        const ent = String(p.entidad || '').toLowerCase();
+        const nom = String(p.nombre_cliente || '').toLowerCase();
+        if (!ent.includes(q) && !nom.includes(q)) return false;
+      }
+      const m = metricasPed(p);
+      if (faltFiltro === 'CON_FALTANTES' && m.falt === 0) return false;
+      if (faltFiltro === 'SIN_FALTANTES' && m.falt > 0) return false;
+      return true;
+    }
+
+    function obtenerPedidosFiltradosAdmin() {
+      const desde = document.getElementById('adminFechaDesde').value;
+      const hasta = document.getElementById('adminFechaHasta').value;
+      const cli = document.getElementById('adminFiltroCliente').value.trim();
+      const op = document.getElementById('adminFiltroOperador').value.trim().toLowerCase();
+      const mod = document.getElementById('adminFiltroModalidad').value;
+      const est = document.getElementById('filtroEstadoAdmin').value;
+      const falt = document.getElementById('adminFiltroFaltantes').value;
+
+      return pedidosCache.filter(p => {
+        if (!cumpleFiltroComun(p, desde, hasta, cli, falt, mod)) return false;
+        if (est !== 'TODOS' && p.estado_admin !== est) return false;
+        if (op && !String(p.operador || '').toLowerCase().includes(op)) return false;
+        return true;
+      });
+    }
+
+    function limpiarFiltrosAdmin() {
+      document.getElementById('adminFechaDesde').value = '';
+      document.getElementById('adminFechaHasta').value = '';
+      document.getElementById('adminFiltroCliente').value = '';
+      document.getElementById('adminFiltroOperador').value = '';
+      document.getElementById('adminFiltroModalidad').value = 'TODOS';
+      document.getElementById('filtroEstadoAdmin').value = 'TODOS';
+      document.getElementById('adminFiltroFaltantes').value = 'TODOS';
+      renderAdmin();
+    }
+
+    function exportarAdminExcel() {
+      if (rolActivo !== 'admin') return;
+      const lista = obtenerPedidosFiltradosAdmin();
+      if (!lista.length) return alert('No hay pedidos filtrados para exportar.');
+
+      const filasResumen = lista.map(p => {
+        const m = metricasPed(p);
+        const mc = metricasConsolidadas(p);
+        return {
+          'Fecha / Hora': formatoFechaHora(p),
+          'ID Pedido': p.id,
+          'Vínculo': p.pedido_padre_id ? `Agregado de ${p.pedido_padre_id}` : (mc.cantAgregados > 0 ? `Principal (+${mc.cantAgregados} agreg.)` : 'Principal'),
+          'Modalidad': etiquetaModalidad(p.modalidad),
+          'ENTIDAD': p.entidad,
+          'NOMBRE': p.nombre_cliente,
+          'Operador': p.operador,
+          'Faltantes': m.falt,
+          'Ítems Devueltos': m.dev,
+          'Venta Bruta ($)': Number(m.ventaBruta.toFixed(2)),
+          'Devoluciones ($)': Number(m.devMonto.toFixed(2)),
+          'Venta Neta ($)': Number(m.venta.toFixed(2)),
+          'Costo ($)': Number(m.costo.toFixed(2)),
+          'Ganancia ($)': Number(m.gan.toFixed(2)),
+          'Margen (%)': Number(m.marg.toFixed(2)),
+          'Margen Consolidado (%)': Number(mc.marg.toFixed(2)),
+          'Estado': p.estado_admin,
+          'Armado': p.armado ? 'ARMADO' : 'PENDIENTE'
+        };
+      });
+
+      const filasDetalle = [];
+      lista.forEach(p => {
+        (p.items || []).forEach(it => {
+          const sale = Math.max(0, calcUnid(it.cant, it.tipo, it.uxb) - calcUnid(it.faltante, it.tipo, it.uxb));
+          const devUnid = Math.min(sale, calcUnid(it.devolucion, it.tipo, it.uxb));
+          const neto = Math.max(0, sale - devUnid);
+          const subV = neto * num(it.precio_unit);
+          const subC = neto * num(it.costo_iva);
+          const marg = subV > 0 ? ((subV - subC) / subV) * 100 : 0;
+          filasDetalle.push({
+            'Fecha / Hora': formatoFechaHora(p),
+            'Operador': p.operador || '-',
+            'Modalidad': etiquetaModalidad(p.modalidad),
+            'ENTIDAD': p.entidad,
+            'NOMBRE Cliente': p.nombre_cliente,
+            'Estado Pedido': p.estado_admin,
+            'COD': it.cod,
+            'Artículo': it.nombre,
+            'Tipo': it.tipo,
+            'UXB': num(it.uxb),
+            'Pedida': num(it.cant),
+            'Faltante': num(it.faltante),
+            'Devolución': num(it.devolucion),
+            'Sale (Unid.)': sale,
+            'Neto (Unid.)': neto,
+            'Costo Unit. ($)': Number(num(it.costo_iva).toFixed(2)),
+            'Precio Unit. ($)': Number(num(it.precio_unit).toFixed(2)),
+            'Subtotal Neto ($)': Number(subV.toFixed(2)),
+            'Margen (%)': Number(marg.toFixed(1))
+          });
+        });
+      });
+
+      const opsMap = new Map();
+      lista.forEach(p => {
+        const key = String(p.operador || 'Sin operador').trim() || 'Sin operador';
+        if (!opsMap.has(key)) opsMap.set(key, { operador: key, pedidos: 0, bruta: 0, dev: 0, neta: 0, costo: 0, gan: 0 });
+        const o = opsMap.get(key);
+        const m = metricasPed(p);
+        o.pedidos++;
+        o.bruta += m.ventaBruta;
+        o.dev += m.devMonto;
+        o.neta += m.venta;
+        o.costo += m.costo;
+        o.gan += m.gan;
+      });
+      const filasOps = Array.from(opsMap.values())
+        .sort((a, b) => b.neta - a.neta)
+        .map(o => ({
+          'Operador / Vendedor': o.operador,
+          'Pedidos': o.pedidos,
+          'Venta Bruta ($)': Number(o.bruta.toFixed(2)),
+          'Devoluciones ($)': Number(o.dev.toFixed(2)),
+          'Venta Neta ($)': Number(o.neta.toFixed(2)),
+          'Costo Neto ($)': Number(o.costo.toFixed(2)),
+          'Ganancia Neta ($)': Number(o.gan.toFixed(2)),
+          'Margen Neto (%)': o.neta > 0 ? Number(((o.gan / o.neta) * 100).toFixed(2)) : 0
+        }));
+
+      const wb = XLSX.utils.book_new();
+      const wsOps = XLSX.utils.json_to_sheet(filasOps);
+      const wsResumen = XLSX.utils.json_to_sheet(filasResumen);
+      const wsDetalle = XLSX.utils.json_to_sheet(filasDetalle);
+      XLSX.utils.book_append_sheet(wb, wsOps, 'Resumen_Operadores');
+      XLSX.utils.book_append_sheet(wb, wsResumen, 'Resumen_Pedidos');
+      XLSX.utils.book_append_sheet(wb, wsDetalle, 'Detalle_Items');
+
+      const hoy = new Date().toISOString().slice(0, 10);
+      XLSX.writeFile(wb, `EnCaja_Reparto_Pedidos_${hoy}.xlsx`);
+    }
+
+    function renderAdmin() {
+      if (rolActivo !== 'admin') return;
+      const min = num(document.getElementById('margenMin').value);
+      const lista = obtenerPedidosFiltradosAdmin();
+
+      let totB = 0, totD = 0, totV = 0, totC = 0, totG = 0;
+      const opsMap = new Map();
+      lista.forEach(p => {
+        const m = metricasPed(p);
+        totB += m.ventaBruta;
+        totD += m.devMonto;
+        totV += m.venta;
+        totC += m.costo;
+        totG += m.gan;
+        const opKey = String(p.operador || 'Sin operador').trim() || 'Sin operador';
+        if (!opsMap.has(opKey)) opsMap.set(opKey, { op: opKey, cant: 0, bruta: 0, dev: 0, neta: 0, gan: 0 });
+        const o = opsMap.get(opKey);
+        o.cant++;
+        o.bruta += m.ventaBruta;
+        o.dev += m.devMonto;
+        o.neta += m.venta;
+        o.gan += m.gan;
+      });
+      const margProm = totV > 0 ? (totG / totV) * 100 : 0;
+
+      document.getElementById('kpiAdminCant').textContent = lista.length;
+      const elBruta = document.getElementById('kpiAdminVentaBruta');
+      if (elBruta) elBruta.textContent = '$' + totB.toFixed(2);
+      const elDev = document.getElementById('kpiAdminDevolucion');
+      if (elDev) elDev.textContent = '$' + totD.toFixed(2);
+      document.getElementById('kpiAdminVenta').textContent = '$' + totV.toFixed(2);
+      document.getElementById('kpiAdminGanancia').textContent = '$' + totG.toFixed(2);
+      document.getElementById('kpiAdminMargen').textContent = margProm.toFixed(2) + '%';
+
+      const tbodyOps = document.getElementById('tablaResumenOperadores');
+      if (tbodyOps) {
+        const opsArr = Array.from(opsMap.values()).sort((a, b) => b.neta - a.neta);
+        tbodyOps.innerHTML = opsArr.length ? opsArr.map(o => {
+          const mg = o.neta > 0 ? (o.gan / o.neta) * 100 : 0;
+          const colorMg = mg >= min ? '#15803d' : '#b91c1c';
+          const devHtml = o.dev > 0 ? `<span class="badge bad">$${fmtPesos(o.dev)}</span>` : '<span style="color:#a1a1aa;">$0.00</span>';
+          return `<tr>
+            <td><strong>${escHtml(o.op)}</strong></td>
+            <td class="mono">${o.cant}</td>
+            <td class="mono">$${fmtPesos(o.bruta)}</td>
+            <td class="mono">${devHtml}</td>
+            <td class="mono"><strong>$${fmtPesos(o.neta)}</strong></td>
+            <td class="mono">$${fmtPesos(o.gan)}</td>
+            <td class="mono" style="color:${colorMg}; font-weight:700;">${mg.toFixed(2)}%</td>
+          </tr>`;
+        }).join('') : '<tr><td colspan="7" style="text-align:center; color:#71717a;">Sin datos para los filtros seleccionados.</td></tr>';
+      }
+
+      document.getElementById('tablaAdmin').innerHTML = lista.length ? lista.map(p => {
+        const m = metricasPed(p);
+        const mc = metricasConsolidadas(p);
+        const colorMarg = m.marg >= min ? '#15803d' : '#b91c1c';
+        const colorComb = mc.marg >= min ? '#15803d' : '#b91c1c';
+        const badgeVinc = p.pedido_padre_id
+          ? `<br/><span class="badge agreg" style="margin-top:3px;">📎 Agreg. de ${escHtml(p.pedido_padre_id)}</span>`
+          : (mc.cantAgregados > 0 ? `<br/><span class="badge agreg" style="margin-top:3px;">+${mc.cantAgregados} agreg.</span>` : '');
+        const margCell = mc.esGrupo
+          ? `<span style="color:${colorMarg}">${m.marg.toFixed(2)}%</span><br/><span style="font-size:0.74rem; color:${colorComb}; font-weight:700;" title="Margen consolidado (Original + Agregados)">Comb: ${mc.marg.toFixed(2)}%</span>`
+          : `<span style="color:${colorMarg}">${m.marg.toFixed(2)}%</span>`;
+        const devCell = m.dev > 0 ? `<span class="badge warn">${m.dev} ($${m.devMonto.toFixed(0)})</span>` : '<span style="color:#a1a1aa;">0</span>';
+        const armadoBadge = viajeEsConcretado(p.viaje_id)
+          ? '<span class="badge ok">🚚 Entregado</span>'
+          : (p.armado ? '<span class="badge ok">✅ Armado</span>' : '<span class="badge pend">⏳ Pend.</span>');
+        return `<tr>
+          <td class="mono">${formatoFechaHora(p)}</td>
+          <td>${badgeModalidad(p.modalidad)}</td>
+          <td class="mono">${escHtml(p.entidad)}</td>
+          <td>${escHtml(p.nombre_cliente)}${badgeVinc}</td>
+          <td>${escHtml(p.operador)}</td>
+          <td class="mono">${m.falt}</td><td class="mono">${devCell}</td><td class="mono">$${m.venta.toFixed(2)}</td><td class="mono">$${m.costo.toFixed(2)}</td><td class="mono">$${m.gan.toFixed(2)}</td>
+          <td class="mono">${margCell}</td>
+          <td>${badgeEst(p.estado_admin)}</td>
+          <td>${armadoBadge}</td>
+          <td><button type="button" class="btn-primary" style="padding:5px 10px;" onclick="abrirAdminDetalle('${p.id}')">Analizar</button></td>
+        </tr>`;
+      }).join('') : '<tr><td colspan="14" style="text-align:center; color:#71717a;">No hay pedidos que coincidan con los filtros.</td></tr>';
+    }
+
+    function abrirAdminDetalle(id) {
+      const p = pedidosCache.find(x => x.id === id);
+      if (!p) return;
+      adminIdActual = id;
+      const m = metricasPed(p);
+      const mc = metricasConsolidadas(p);
+      const min = num(document.getElementById('margenMin')?.value);
+      document.getElementById('boxAdminDetalle').classList.add('show');
+      const prefTit = p.pedido_padre_id ? `📎 AGREGADO (${p.id} de ${p.pedido_padre_id}) — ` : '';
+      document.getElementById('tituloAdminDetalle').textContent = `${prefTit}Entidad ${p.entidad} — ${p.nombre_cliente} (${formatoFechaHora(p)})`;
+      document.getElementById('metaAdminDetalle').textContent = `Modalidad: ${etiquetaModalidad(p.modalidad)} | Venta: $${m.venta.toFixed(2)} | Costo: $${m.costo.toFixed(2)} | Ganancia: $${m.gan.toFixed(2)} | Margen individual: ${m.marg.toFixed(2)}%`;
+
+      const boxConsol = document.getElementById('metaAdminConsolidado');
+      if (boxConsol) {
+        if (mc.esGrupo) {
+          const colorC = mc.marg >= min ? '#15803d' : '#b91c1c';
+          const linksHtml = mc.todos.map(t => {
+            const mt = metricasPed(t);
+            const esAct = t.id === p.id;
+            const lbl = t.pedido_padre_id ? `📎 ${t.id} ($${mt.venta.toFixed(0)} · ${mt.marg.toFixed(1)}%)` : `📦 Original ${t.id} ($${mt.venta.toFixed(0)} · ${mt.marg.toFixed(1)}%)`;
+            return `<button type="button" class="${esAct ? 'btn-dark' : 'btn-outline'}" style="padding:3px 8px; font-size:0.75rem;" onclick="abrirAdminDetalle('${escHtml(t.id)}')">${escHtml(lbl)}</button>`;
+          }).join('');
+          boxConsol.style.display = 'block';
+          boxConsol.innerHTML = `
+            <strong>📊 Rentabilidad Consolidada del Cliente (Original + ${mc.cantAgregados} agregado${mc.cantAgregados === 1 ? '' : 's'}):</strong><br/>
+            Venta total: <strong class="mono">$${mc.venta.toFixed(2)}</strong> ·
+            Costo total: <strong class="mono">$${mc.costo.toFixed(2)}</strong> ·
+            Ganancia total: <strong class="mono">$${mc.gan.toFixed(2)}</strong> ·
+            Margen consolidado: <strong class="mono" style="color:${colorC}; font-size:0.95rem;">${mc.marg.toFixed(2)}%</strong>
+            <div class="consol-links">${linksHtml}</div>
+          `;
+        } else {
+          boxConsol.style.display = 'none';
+          boxConsol.innerHTML = '';
+        }
+      }
+
+      document.getElementById('tablaAdminDetalle').innerHTML = (p.items || []).map(it => {
+        const sale = Math.max(0, calcUnid(it.cant, it.tipo, it.uxb) - calcUnid(it.faltante, it.tipo, it.uxb));
+        const devUnid = Math.min(sale, calcUnid(it.devolucion, it.tipo, it.uxb));
+        const neto = Math.max(0, sale - devUnid);
+        const subV = neto * num(it.precio_unit);
+        const subC = neto * num(it.costo_iva);
+        const marg = subV > 0 ? ((subV - subC) / subV) * 100 : 0;
+        return `<tr>
+          <td class="mono">${escHtml(it.cod)}</td><td>${escHtml(it.nombre)}</td><td>${escHtml(it.tipo)}</td><td class="mono">${it.uxb}</td><td class="mono">${it.cant}</td>
+          <td><input type="number" min="0" value="${it.faltante}" style="width:70px;" onchange="editarItemNube(${it.id}, 'faltante', this.value)" /></td>
+          <td><input type="number" min="0" value="${num(it.devolucion)}" style="width:70px;" onchange="editarItemNube(${it.id}, 'devolucion', this.value)" /></td>
+          <td class="mono"><strong>${neto}</strong></td><td class="mono">$${num(it.costo_iva).toFixed(2)}</td>
+          <td><input type="number" step="0.0001" value="${it.precio_unit}" style="width:95px;" onchange="editarItemNube(${it.id}, 'precio_unit', this.value)" /></td>
+          <td class="mono">$${subV.toFixed(2)}</td><td class="mono">${marg.toFixed(1)}%</td>
+        </tr>`;
+      }).join('');
+    }
+
+    async function editarItemNube(itemId, campo, val) {
+      await db.from('pedido_items').update({ [campo]: num(val) }).eq('id', itemId);
+      await cargarPedidosDesdeNube();
+      if (rolActivo === 'admin' && adminIdActual) abrirAdminDetalle(adminIdActual);
+      if (rolActivo === 'armador' && armadorIdActual) abrirArmadorDetalle(armadorIdActual);
+    }
+
+    async function cambiarEstadoPedido(nuevoEstado) {
+      if (!adminIdActual) return;
+      await db.from('pedidos').update({ estado_admin: nuevoEstado }).eq('id', adminIdActual);
+      await cargarPedidosDesdeNube();
+      abrirAdminDetalle(adminIdActual);
+    }
+
+    async function borrarPedidoAdmin() {
+      if (!adminIdActual) return;
+      const p = pedidosCache.find(x => x.id === adminIdActual);
+      const desc = p ? `Entidad ${p.entidad} — ${p.nombre_cliente} (${p.id})` : adminIdActual;
+      if (!confirm(`¿Seguro que querés borrar definitivamente esta pre factura?\n${desc}`)) return;
+
+      const { error: errItems } = await db.from('pedido_items').delete().eq('pedido_id', adminIdActual);
+      if (errItems) return alert('Error borrando ítems del pedido: ' + errItems.message);
+
+      const { error: errPed } = await db.from('pedidos').delete().eq('id', adminIdActual);
+      if (errPed) return alert('Error borrando el pedido: ' + errPed.message);
+
+      adminIdActual = null;
+      document.getElementById('boxAdminDetalle').classList.remove('show');
+      await cargarPedidosDesdeNube();
+      alert('Pre factura borrada correctamente.');
+    }
+
+    async function copiarAvisoAdmin() {
+      const p = pedidosCache.find(x => x.id === adminIdActual);
+      if (!p) return;
+      const m = metricasPed(p);
+      const falt = (p.items || []).filter(i => num(i.faltante) > 0).map(i => `- COD ${i.cod} (${i.nombre}): falta ${i.faltante} ${i.tipo}`);
+      const msg = `*${(empresaNombreActual || EMPRESA_NOMBRE).toUpperCase()} (${etiquetaModalidad(p.modalidad).toUpperCase()}) — Entidad ${p.entidad}* — ${p.nombre_cliente}\nEstado: ${p.estado_admin} (Margen: ${m.marg.toFixed(2)}%)\n` +
+        (falt.length ? `\n*Faltantes:*\n${falt.join('\n')}` : '\nSin faltantes.');
+      const ok = await copiarTextoSeguro(msg);
+      alert(ok ? 'Copiado para WhatsApp.' : 'No se pudo copiar automáticamente; probá de nuevo.');
+    }
+
+    function limpiarFiltrosArmador() {
+      document.getElementById('armFechaDesde').value = '';
+      document.getElementById('armFechaHasta').value = '';
+      document.getElementById('armFiltroCliente').value = '';
+      document.getElementById('armFiltroModalidad').value = 'TODOS';
+      document.getElementById('filtroArmador').value = 'PENDIENTES';
+      document.getElementById('armFiltroFaltantes').value = 'TODOS';
+      renderArmador();
+    }
+
+    function renderArmador() {
+      const desde = document.getElementById('armFechaDesde').value;
+      const hasta = document.getElementById('armFechaHasta').value;
+      const cli = document.getElementById('armFiltroCliente').value.trim();
+      const mod = document.getElementById('armFiltroModalidad').value;
+      const filtro = document.getElementById('filtroArmador').value;
+      const falt = document.getElementById('armFiltroFaltantes').value;
+
+      const aprobados = pedidosCache.filter(p => {
+        if (rolActivo !== 'admin' && String(p.sucursal || 'CLAYPOLE').trim().toUpperCase() !== sucursalActiva) return false;
+        if (p.estado_admin !== 'APROBADO') return false;
+        if (!cumpleFiltroComun(p, desde, hasta, cli, falt, mod)) return false;
+        if (filtro === 'ARMADOS') return !!p.armado;
+        if (filtro === 'PENDIENTES') return !p.armado;
+        return true;
+      });
+
+      document.getElementById('tablaArmador').innerHTML = aprobados.length ? aprobados.map(p => {
+        const m = metricasPed(p);
+        const badgeAgreg = p.pedido_padre_id
+          ? `<br/><span class="badge agreg" style="margin-top:3px;">📎 AGREGADO de ${escHtml(p.pedido_padre_id)}</span>`
+          : '';
+        const estArmado = viajeEsConcretado(p.viaje_id)
+          ? '<span class="badge ok">🚚 ENTREGADO</span>'
+          : (p.armado ? '<span class="badge ok">✅ ARMADO</span>' : '<span class="badge warn">⏳ PENDIENTE</span>');
+        return `<tr>
+          <td class="mono">${formatoFechaHora(p)}</td>
+          <td>${badgeModalidad(p.modalidad)}</td>
+          <td class="mono">${escHtml(p.entidad)}</td>
+          <td>${escHtml(p.nombre_cliente)}${badgeAgreg}</td>
+          <td>${escHtml(p.direccion_cliente)}</td>
+          <td class="mono">${m.falt}</td>
+          <td class="mono">${m.dev > 0 ? `<span class="badge warn">${m.dev}</span>` : '0'}</td>
+          <td>${estArmado}</td>
+          <td><button type="button" class="btn-primary" style="padding:5px 10px;" onclick="abrirArmadorDetalle('${p.id}')">${p.armado ? 'Ver / Imprimir' : 'Armar / Imprimir'}</button></td>
+        </tr>`;
+      }).join('') : '<tr><td colspan="9" style="text-align:center; color:#71717a;">No hay pedidos aprobados con esos filtros.</td></tr>';
+    }
+
+    function abrirArmadorDetalle(id) {
+      const p = pedidosCache.find(x => x.id === id);
+      if (!p) return;
+      armadorIdActual = id;
+      document.getElementById('boxArmadorDetalle').classList.add('show');
+      const prefArm = p.pedido_padre_id ? `📎 AGREGADO de ${p.pedido_padre_id} — ` : '';
+      document.getElementById('tituloArmadorDetalle').textContent = `${prefArm}Entidad ${p.entidad} — ${p.nombre_cliente}`;
+      document.getElementById('dirArmadorDetalle').textContent = `Modalidad: ${etiquetaModalidad(p.modalidad)} | Dirección: ${p.direccion_cliente} | Fecha/Hora: ${formatoFechaHora(p)}`;
+      const notaEl = document.getElementById('armNotaDevolucion');
+      if (notaEl) notaEl.value = p.nota_devolucion || '';
+      document.getElementById('tablaArmadorDetalle').innerHTML = (p.items || []).map(it => {
+        const prep = Math.max(0, calcUnid(it.cant, it.tipo, it.uxb) - calcUnid(it.faltante, it.tipo, it.uxb));
+        const devUnid = Math.min(prep, calcUnid(it.devolucion, it.tipo, it.uxb));
+        const neto = Math.max(0, prep - devUnid);
+        return `<tr>
+          <td class="mono">${escHtml(it.cod)}</td><td>${escHtml(it.nombre)}</td><td>${escHtml(it.tipo)}</td><td class="mono">${it.uxb}</td><td class="mono">${it.cant}</td>
+          <td><input type="number" min="0" value="${it.faltante}" style="width:70px;" onchange="editarItemNube(${it.id}, 'faltante', this.value)" /></td>
+          <td><input type="number" min="0" value="${num(it.devolucion)}" style="width:70px;" onchange="editarItemNube(${it.id}, 'devolucion', this.value)" /></td>
+          <td class="mono"><strong>${neto} unid.</strong></td>
+        </tr>`;
+      }).join('');
+    }
+
+    async function guardarNotaDevolucion() {
+      if (!armadorIdActual) return;
+      const nota = String(document.getElementById('armNotaDevolucion')?.value || '').trim();
+      const { error } = await db.from('pedidos').update({ nota_devolucion: nota }).eq('id', armadorIdActual);
+      if (error) return alert('Error guardando observación de devolución: ' + error.message);
+      await cargarPedidosDesdeNube();
+      abrirArmadorDetalle(armadorIdActual);
+      alert('Observación de devolución guardada ✓');
+    }
+
+    async function marcarArmadoNube(estadoArmado) {
+      if (!armadorIdActual) return;
+      await db.from('pedidos').update({ armado: estadoArmado }).eq('id', armadorIdActual);
+      await cargarPedidosDesdeNube();
+      abrirArmadorDetalle(armadorIdActual);
+    }
+
+    async function copiarAvisoArmador() {
+      const p = pedidosCache.find(x => x.id === armadorIdActual);
+      if (!p) return;
+      const falt = (p.items || []).filter(i => num(i.faltante) > 0).map(i => `- COD ${i.cod} (${i.nombre}): falta ${i.faltante} ${i.tipo}`);
+      const msg = `*${(empresaNombreActual || EMPRESA_NOMBRE).toUpperCase()} — ARMADO (${etiquetaModalidad(p.modalidad).toUpperCase()}) — Entidad ${p.entidad}* (${p.nombre_cliente})\nEstado: ${p.armado ? 'ARMADO ✅' : 'PENDIENTE ⏳'}\n` +
+        (falt.length ? `\n*Faltantes:*\n${falt.join('\n')}` : '\nSin faltantes.');
+      const ok = await copiarTextoSeguro(msg);
+      alert(ok ? 'Copiado para WhatsApp.' : 'No se pudo copiar automáticamente; probá de nuevo.');
+    }
+
+    // ==================== RUTEO Y ZONIFICACIÓN ====================
+    function normVehiculo(v) {
+      return String(v || '').trim().toUpperCase();
+    }
+
+    function colorVehiculoFijo(nombreVehiculo) {
+      const key = normVehiculo(nombreVehiculo);
+      return COLORES_VEHICULO_FIJO[key] || null;
+    }
+
+    function colorViaje(viajeId) {
+      if (!viajeId) return '#71717a';
+      const v = viajesCache.find(x => x.id === viajeId);
+      if (v) {
+        const fijo = colorVehiculoFijo(v.vehiculo);
+        if (fijo) return fijo;
+      }
+      const idx = viajesCache.findIndex(x => x.id === viajeId);
+      if (idx < 0) return '#71717a';
+      return COLORES_VIAJE[idx % COLORES_VIAJE.length];
+    }
+
+    function distanciaKm(lat1, lng1, lat2, lng2) {
+      const R = 6371;
+      const dLat = (lat2 - lat1) * Math.PI / 180;
+      const dLng = (lng2 - lng1) * Math.PI / 180;
+      const a = Math.sin(dLat / 2) * Math.sin(dLat / 2) +
+                Math.cos(lat1 * Math.PI / 180) * Math.cos(lat2 * Math.PI / 180) *
+                Math.sin(dLng / 2) * Math.sin(dLng / 2);
+      return R * 2 * Math.atan2(Math.sqrt(a), Math.sqrt(1 - a));
+    }
+
+    function ordenarParadasOptimas(paradas) {
+      const conGeo = [];
+      const sinGeo = [];
+      paradas.forEach(p => {
+        const cli = clientesMap.get(normCod(p.entidad));
+        const lat = cli ? num(cli.lat) : 0;
+        const lng = cli ? num(cli.lng) : 0;
+        if (lat !== 0 && lng !== 0) conGeo.push({ p, lat, lng });
+        else sinGeo.push(p);
+      });
+
+      const ordenadas = [];
+      let curLat = DEPOSITO.lat;
+      let curLng = DEPOSITO.lng;
+
+      while (conGeo.length > 0) {
+        let bestIdx = 0;
+        let bestDist = Infinity;
+        for (let i = 0; i < conGeo.length; i++) {
+          const d = distanciaKm(curLat, curLng, conGeo[i].lat, conGeo[i].lng);
+          if (d < bestDist) {
+            bestDist = d;
+            bestIdx = i;
+          }
+        }
+        const elegido = conGeo.splice(bestIdx, 1)[0];
+        ordenadas.push(elegido.p);
+        curLat = elegido.lat;
+        curLng = elegido.lng;
+      }
+
+      return ordenadas.concat(sinGeo);
+    }
+
+    function inicializarMapaRuteo() {
+      if (typeof L === 'undefined') return;
+      const el = document.getElementById('mapaRuteo');
+      if (!el) return;
+      if (!mapaRuteo) {
+        mapaRuteo = L.map('mapaRuteo').setView([DEPOSITO.lat, DEPOSITO.lng], 12);
+        L.tileLayer('https://server.arcgisonline.com/ArcGIS/rest/services/World_Street_Map/MapServer/tile/{z}/{y}/{x}', {
+          attribution: 'Tiles &copy; Esri',
+          maxZoom: 18
+        }).addTo(mapaRuteo);
+        capaMarkersRuteo = L.layerGroup().addTo(mapaRuteo);
+      }
+    }
+
+    function obtenerPedidosAprobadosParaRuteo() {
+      return pedidosCache.filter(p => {
+        if (rolActivo !== 'admin' && String(p.sucursal || 'CLAYPOLE').trim().toUpperCase() !== sucursalActiva) return false;
+        return p.estado_admin === 'APROBADO' && !viajeEsConcretado(p.viaje_id);
+      });
+    }
+
+    function agruparParadasPorViaje(viajeId) {
+      const peds = pedidosCache.filter(p => p.estado_admin === 'APROBADO' && p.viaje_id === viajeId);
+      const idsEnViaje = new Set(peds.map(p => p.id));
+      const principales = peds.filter(p => !p.pedido_padre_id || !idsEnViaje.has(p.pedido_padre_id));
+      const ordenados = ordenarParadasOptimas(principales);
+
+      return ordenados.map(p => {
+        const hijos = peds.filter(h => h.pedido_padre_id === p.id);
+        const grupo = [p, ...hijos];
+        let venta = 0, unidTotal = 0;
+        grupo.forEach(g => {
+          const m = metricasPed(g);
+          venta += m.venta;
+          unidTotal += m.unidTotal;
+        });
+        return {
+          principal: p,
+          hijos,
+          grupo,
+          entidad: p.entidad,
+          nombre_cliente: p.nombre_cliente,
+          direccion_cliente: p.direccion_cliente,
+          venta,
+          unidTotal
+        };
+      });
+    }
+
+    function renderRuteo() {
+      const tbody = document.getElementById('tablaRuteoPedidos');
+      const selLoc = document.getElementById('rutFiltroLocalidad');
+      const selDest = document.getElementById('rutViajeDestino');
+      const chipsEl = document.getElementById('rutLocChips');
+      const listaViajesEl = document.getElementById('listaViajesRuteo');
+      if (!tbody || !selLoc || !selDest) return;
+
+      const fechaSel = document.getElementById('rutFecha').value || hoyLocalIso();
+      const viajesDelDia = viajesCache.filter(v => (v.estado || 'ABIERTO') !== 'CONCRETADO' && (!v.fecha || v.fecha === fechaSel));
+      const aprobados = obtenerPedidosAprobadosParaRuteo();
+      const idsAprob = new Set(aprobados.map(p => p.id));
+
+      const aprobadosMostrables = aprobados.filter(p => !p.pedido_padre_id || !idsAprob.has(p.pedido_padre_id));
+
+      const conteoLoc = new Map();
+      aprobadosMostrables.forEach(p => {
+        if (p.viaje_id) return;
+        const loc = obtenerLocalidadPedido(p);
+        conteoLoc.set(loc, (conteoLoc.get(loc) || 0) + 1);
+      });
+      const todasLocs = Array.from(new Set(aprobadosMostrables.map(obtenerLocalidadPedido))).sort();
+      const locActual = selLoc.value || 'TODAS';
+      selLoc.innerHTML = '<option value="TODAS">Todas las localidades</option>' +
+        todasLocs.map(l => `<option value="${escHtml(l)}" ${l === locActual ? 'selected' : ''}>${escHtml(l)}</option>`).join('');
+
+      chipsEl.innerHTML = Array.from(conteoLoc.entries())
+        .sort((a, b) => b[1] - a[1])
+        .map(([loc, cnt]) => `<span class="loc-chip" onclick="filtrarRuteoPorLoc('${escHtml(loc)}')">${escHtml(loc)} (${cnt})</span>`)
+        .join('') || '<span class="hint">Todos los pedidos aprobados ya están asignados a un viaje.</span>';
+
+      const destActual = selDest.value;
+      const opcionesFijas = VEHICULOS_FIJOS.map(nombreVeh => {
+        const vAct = viajesDelDia.find(v => normVehiculo(v.vehiculo) === nombreVeh);
+        const val = vAct ? vAct.id : `__FIJO__:${nombreVeh}`;
+        const extra = vAct
+          ? `${vAct.chofer ? ' · ' + vAct.chofer : ''}${vAct.zona ? ' (' + vAct.zona + ')' : ''}`
+          : ' (sin chofer/zona)';
+        return `<option value="${escHtml(val)}" ${val === destActual ? 'selected' : ''}>🚚 ${escHtml(nombreVeh)}${escHtml(extra)}</option>`;
+      });
+      const idsUsadosFijos = new Set(
+        VEHICULOS_FIJOS.map(n => viajesDelDia.find(v => normVehiculo(v.vehiculo) === n)?.id).filter(Boolean)
+      );
+      const viajesExtra = viajesDelDia.filter(v => !idsUsadosFijos.has(v.id));
+      const opcionesExtra = viajesExtra.map(v =>
+        `<option value="${escHtml(v.id)}" ${v.id === destActual ? 'selected' : ''}>🚚 ${escHtml(v.vehiculo)}${v.chofer ? ' · ' + escHtml(v.chofer) : ''}${v.zona ? ' (' + escHtml(v.zona) + ')' : ''}</option>`
+      );
+      selDest.innerHTML = '<option value="">— Elegir vehículo destino —</option>' + opcionesFijas.concat(opcionesExtra).join('');
+
+      const filtroAsig = document.getElementById('rutFiltroAsignacion').value;
+      const filtrados = aprobadosMostrables.filter(p => {
+        if (filtroAsig === 'SIN_ASIGNAR' && p.viaje_id) return false;
+        if (locActual !== 'TODAS' && obtenerLocalidadPedido(p) !== locActual) return false;
+        return true;
+      });
+
+      const sinAsigCount = aprobadosMostrables.filter(p => !p.viaje_id).length;
+      document.getElementById('rutCountSinAsignar').textContent = `${sinAsigCount} sin asignar`;
+
+      tbody.innerHTML = filtrados.length ? filtrados.map(p => {
+        const hijosAprob = aprobados.filter(h => h.pedido_padre_id === p.id);
+        const grupo = [p, ...hijosAprob];
+        const totUnid = grupo.reduce((acc, g) => acc + metricasPed(g).unidTotal, 0);
+        const totVenta = grupo.reduce((acc, g) => acc + metricasPed(g).venta, 0);
+        const cli = clientesMap.get(normCod(p.entidad));
+        const tieneGeo = cli && num(cli.lat) !== 0 && num(cli.lng) !== 0;
+        const vObj = p.viaje_id ? viajesCache.find(v => v.id === p.viaje_id) : null;
+        const col = colorViaje(p.viaje_id);
+        const badgeViaje = vObj
+          ? `<span class="badge" style="background:${col}20; color:${col}; border:1px solid ${col};">${escHtml(vObj.vehiculo)}</span>`
+          : '<span class="hint">Sin viaje</span>';
+        const badgeAgreg = hijosAprob.length > 0
+          ? `<span class="badge agreg" style="margin-left:4px;">+${hijosAprob.length} agreg.</span>`
+          : (p.pedido_padre_id ? `<span class="badge agreg" style="margin-left:4px;">📎 Agreg.</span>` : '');
+        return `<tr>
+          <td><input type="checkbox" class="chk-rut-ped" value="${escHtml(p.id)}" /></td>
+          <td><span class="mono">${escHtml(p.entidad)}</span>${badgeAgreg}<br/><span class="hint">${escHtml(p.nombre_cliente)}</span></td>
+          <td>${tieneGeo ? '📍 ' : ''}${escHtml(p.direccion_cliente)}</td>
+          <td class="mono">${totUnid}</td>
+          <td class="mono">$${totVenta.toFixed(0)}</td>
+          <td>${badgeViaje}</td>
+        </tr>`;
+      }).join('') : '<tr><td colspan="6" style="text-align:center; color:#71717a;">No hay pedidos para mostrar.</td></tr>';
+
+      const renderTarjetaViajeExtra = v => {
+        const col = colorViaje(v.id);
+        const paradas = agruparParadasPorViaje(v.id);
+        const totVenta = paradas.reduce((acc, par) => acc + par.venta, 0);
+        const totUnid = paradas.reduce((acc, par) => acc + par.unidTotal, 0);
+        const vKey = v.id.replace(/[^a-zA-Z0-9_-]/g, '_');
+
+        const paradasHtml = paradas.length ? paradas.map((par, i) => `
+          <div class="viaje-parada">
+            <div>
+              <strong>${i + 1}°.</strong> <strong>${escHtml(par.entidad)}</strong> ${escHtml(par.nombre_cliente)}
+              ${par.hijos.length > 0 ? `<span class="badge agreg" style="margin-left:4px;">incl. ${par.hijos.length} agreg.</span>` : ''}
+              <span class="hint" style="display:block; margin:0;">${escHtml(par.direccion_cliente)} · ${par.unidTotal} u. · $${fmtPesos(par.venta)}</span>
+            </div>
+            <button type="button" class="btn-danger" style="padding:2px 7px; font-size:0.75rem;" onclick="quitarPedidoDeViaje('${escHtml(par.principal.id)}')" title="Quitar del viaje">✕</button>
+          </div>
+        `).join('') : '<div class="hint">Sin paradas asignadas todavía. Seleccioná pedidos a la izquierda.</div>';
+
+        return `<div class="viaje-card" style="border-left-color:${col};">
+          <div class="viaje-head">
+            <div>
+              <span class="color-dot" style="background:${col};"></span>
+              <strong>${escHtml(v.vehiculo)}</strong>
+              ${v.zona ? `<span class="badge pend" style="margin-left:4px;">${escHtml(v.zona)}</span>` : ''}
+            </div>
+            <button type="button" class="btn-danger" style="padding:3px 8px; font-size:0.74rem;" onclick="borrarViaje('${escHtml(v.id)}')" title="Borrar viaje">🗑️</button>
+          </div>
+          <div class="veh-inputs-row">
+            <div>
+              <label>Chofer</label>
+              <input id="cho_${vKey}" type="text" value="${escHtml(v.chofer || '')}" placeholder="Ej: Pablo" />
+            </div>
+            <div>
+              <label>Zona</label>
+              <input id="zon_${vKey}" type="text" value="${escHtml(v.zona || '')}" placeholder="Ej: Quilmes / Solano" />
+            </div>
+            <button type="button" class="btn-dark" style="padding:6px 10px; font-size:0.78rem;" onclick="actualizarChoferZonaViaje('${escHtml(v.id)}', '${vKey}')">💾 Guardar</button>
+          </div>
+          <div class="hint" style="margin-bottom:6px;">
+            <strong>${paradas.length}</strong> paradas · <strong>${totUnid}</strong> unid. · <strong>$${fmtPesos(totVenta)}</strong>
+          </div>
+          ${paradasHtml}
+          <div style="display:flex; gap:6px; flex-wrap:wrap; margin-top:10px;">
+            <button type="button" class="btn-outline" style="padding:5px 9px; font-size:0.78rem;" onclick="imprimirHojaRuta('${escHtml(v.id)}')">🖨️ Hoja de Ruta</button>
+            <button type="button" class="btn-success" style="padding:5px 9px; font-size:0.78rem;" onclick="copiarRutaWhatsapp('${escHtml(v.id)}')">📋 WhatsApp</button>
+            <button type="button" class="btn-dark" style="padding:5px 9px; font-size:0.78rem;" onclick="abrirGoogleMapsViaje('${escHtml(v.id)}')">🗺️ Google Maps</button>
+            ${paradas.length ? `<button type="button" class="btn-primary" style="padding:5px 9px; font-size:0.78rem;" onclick="marcarViajeConcretado('${escHtml(v.id)}')">✅ Concretar viaje</button>` : ''}
+          </div>
+        </div>`;
+      };
+
+      const cardsFijasHtml = VEHICULOS_FIJOS.map(nombreVeh => {
+        const v = viajesDelDia.find(x => normVehiculo(x.vehiculo) === nombreVeh) || null;
+        const col = colorVehiculoFijo(nombreVeh) || '#15803d';
+        const keySafe = nombreVeh.replace(/[^a-zA-Z0-9_-]/g, '_');
+        const draftKey = `${fechaSel}__${nombreVeh}`;
+        const draft = borradorVehiculos[draftKey] || {};
+        const choVal = v ? (draft.chofer !== undefined ? draft.chofer : (v.chofer || '')) : (draft.chofer || '');
+        const zonVal = v ? (draft.zona !== undefined ? draft.zona : (v.zona || '')) : (draft.zona || '');
+
+        const paradas = v ? agruparParadasPorViaje(v.id) : [];
+        const totVenta = paradas.reduce((acc, par) => acc + par.venta, 0);
+        const totUnid = paradas.reduce((acc, par) => acc + par.unidTotal, 0);
+
+        const paradasHtml = v
+          ? (paradas.length ? paradas.map((par, i) => `
+              <div class="viaje-parada">
+                <div>
+                  <strong>${i + 1}°.</strong> <strong>${escHtml(par.entidad)}</strong> ${escHtml(par.nombre_cliente)}
+                  ${par.hijos.length > 0 ? `<span class="badge agreg" style="margin-left:4px;">incl. ${par.hijos.length} agreg.</span>` : ''}
+                  <span class="hint" style="display:block; margin:0;">${escHtml(par.direccion_cliente)} · ${par.unidTotal} u. · $${fmtPesos(par.venta)}</span>
+                </div>
+                <button type="button" class="btn-danger" style="padding:2px 7px; font-size:0.75rem;" onclick="quitarPedidoDeViaje('${escHtml(par.principal.id)}')" title="Quitar del viaje">✕</button>
+              </div>
+            `).join('') : '<div class="hint">Sin paradas todavía. Seleccioná pedidos a la izquierda y asignalos a <strong>' + escHtml(nombreVeh) + '</strong>.</div>')
+          : '<div class="hint">Disponible. Cargá chofer/zona y tocá Guardar, o asignale pedidos directamente desde la izquierda.</div>';
+
+        const estadoBadge = v
+          ? (paradas.length ? `<span class="badge ok">${paradas.length} parada${paradas.length === 1 ? '' : 's'}</span>` : '<span class="badge warn">Activo sin paradas</span>')
+          : '<span class="badge pend">Disponible</span>';
+
+        const botonesViaje = v ? `
+          <div style="display:flex; gap:6px; flex-wrap:wrap; margin-top:10px;">
+            <button type="button" class="btn-outline" style="padding:5px 9px; font-size:0.78rem;" onclick="imprimirHojaRuta('${escHtml(v.id)}')">🖨️ Hoja de Ruta</button>
+            <button type="button" class="btn-success" style="padding:5px 9px; font-size:0.78rem;" onclick="copiarRutaWhatsapp('${escHtml(v.id)}')">📋 WhatsApp</button>
+            <button type="button" class="btn-dark" style="padding:5px 9px; font-size:0.78rem;" onclick="abrirGoogleMapsViaje('${escHtml(v.id)}')">🗺️ Google Maps</button>
+            ${paradas.length ? `<button type="button" class="btn-primary" style="padding:5px 9px; font-size:0.78rem;" onclick="marcarViajeConcretado('${escHtml(v.id)}')">✅ Concretar viaje</button>` : ''}
+          </div>` : '';
+
+        return `<div class="viaje-card" style="border-left-color:${col};">
+          <div class="viaje-head">
+            <div>
+              <span class="color-dot" style="background:${col};"></span>
+              <strong style="font-size:0.96rem;">${escHtml(nombreVeh)}</strong>
+              ${estadoBadge}
+            </div>
+            ${v ? `<button type="button" class="btn-danger" style="padding:3px 8px; font-size:0.74rem;" onclick="borrarViaje('${escHtml(v.id)}')" title="Vaciar y quitar viaje activo">🗑️</button>` : ''}
+          </div>
+          <div class="veh-inputs-row">
+            <div>
+              <label>Chofer</label>
+              <input id="fijoCho_${keySafe}" type="text" value="${escHtml(choVal)}" placeholder="Ej: Pablo" oninput="guardarBorradorVehiculo('${escHtml(nombreVeh)}', 'chofer', this.value)" />
+            </div>
+            <div>
+              <label>Zona</label>
+              <input id="fijoZon_${keySafe}" type="text" value="${escHtml(zonVal)}" placeholder="Ej: Quilmes / Solano" oninput="guardarBorradorVehiculo('${escHtml(nombreVeh)}', 'zona', this.value)" />
+            </div>
+            <button type="button" class="btn-dark" style="padding:6px 10px; font-size:0.78rem;" onclick="guardarDatosVehiculoFijo('${escHtml(nombreVeh)}', '${v ? escHtml(v.id) : ''}')">💾 Guardar</button>
+          </div>
+          ${v ? `<div class="hint" style="margin-bottom:6px;"><strong>${paradas.length}</strong> paradas · <strong>${totUnid}</strong> unid. · <strong>$${fmtPesos(totVenta)}</strong></div>` : ''}
+          ${paradasHtml}
+          ${botonesViaje}
+        </div>`;
+      }).join('');
+
+      const cardsExtraHtml = viajesExtra.map(renderTarjetaViajeExtra).join('');
+      listaViajesEl.innerHTML = cardsFijasHtml + cardsExtraHtml;
+
+      actualizarMarkersMapa();
+    }
+
+    function filtrarRuteoPorLoc(loc) {
+      document.getElementById('rutFiltroLocalidad').value = loc;
+      renderRuteo();
+    }
+
+    function toggleTodosCheckRuteo(checked) {
+      document.querySelectorAll('.chk-rut-ped').forEach(c => { c.checked = !!checked; });
+      const all = document.getElementById('chkRutAll');
+      if (all) all.checked = !!checked;
+    }
+
+    function guardarBorradorVehiculo(nombreVeh, campo, valor) {
+      const fecha = document.getElementById('rutFecha')?.value || hoyLocalIso();
+      const draftKey = `${fecha}__${nombreVeh}`;
+      if (!borradorVehiculos[draftKey]) borradorVehiculos[draftKey] = {};
+      borradorVehiculos[draftKey][campo] = valor;
+    }
+
+    async function guardarDatosVehiculoFijo(nombreVeh, viajeIdExistente) {
+      const keySafe = nombreVeh.replace(/[^a-zA-Z0-9_-]/g, '_');
+      const chofer = String(document.getElementById(`fijoCho_${keySafe}`)?.value || '').trim();
+      const zona = String(document.getElementById(`fijoZon_${keySafe}`)?.value || '').trim();
+      const fecha = document.getElementById('rutFecha')?.value || hoyLocalIso();
+
+      if (viajeIdExistente) {
+        const { error } = await db.from('viajes').update({ chofer, zona }).eq('id', viajeIdExistente);
+        if (error) return alert('Error actualizando chofer/zona: ' + error.message);
+        delete borradorVehiculos[`${fecha}__${nombreVeh}`];
+        await cargarViajesDesdeNube();
+        return;
+      }
+
+      const id = 'VIA-' + Date.now();
+      const { error } = await db.from('viajes').insert({ id, fecha, vehiculo: nombreVeh, chofer, zona, estado: 'ABIERTO' });
+      if (error) return alert('Error habilitando vehículo: ' + error.message);
+      delete borradorVehiculos[`${fecha}__${nombreVeh}`];
+      await cargarViajesDesdeNube();
+      const selDest = document.getElementById('rutViajeDestino');
+      if (selDest) selDest.value = id;
+    }
+
+    async function actualizarChoferZonaViaje(viajeId, keySafe) {
+      const chofer = String(document.getElementById(`cho_${keySafe}`)?.value || '').trim();
+      const zona = String(document.getElementById(`zon_${keySafe}`)?.value || '').trim();
+      const { error } = await db.from('viajes').update({ chofer, zona }).eq('id', viajeId);
+      if (error) return alert('Error actualizando chofer/zona: ' + error.message);
+      await cargarViajesDesdeNube();
+    }
+
+    async function asignarSeleccionadosAViaje() {
+      let viajeId = document.getElementById('rutViajeDestino').value;
+      if (!viajeId) return alert('Elegí primero un vehículo destino (MASTER, 913, 1114 o 1518).');
+      const idsSel = Array.from(document.querySelectorAll('.chk-rut-ped:checked')).map(c => c.value);
+      if (!idsSel.length) return alert('Seleccioná al menos un pedido con los casilleros.');
+
+      if (viajeId.startsWith('__FIJO__:')) {
+        const nombreVeh = viajeId.slice('__FIJO__:'.length);
+        const keySafe = nombreVeh.replace(/[^a-zA-Z0-9_-]/g, '_');
+        const chofer = String(document.getElementById(`fijoCho_${keySafe}`)?.value || '').trim();
+        const zona = String(document.getElementById(`fijoZon_${keySafe}`)?.value || '').trim();
+        const fecha = document.getElementById('rutFecha')?.value || hoyLocalIso();
+        const newId = 'VIA-' + Date.now();
+        const { error: eViaje } = await db.from('viajes').insert({ id: newId, fecha, vehiculo: nombreVeh, chofer, zona, estado: 'ABIERTO' });
+        if (eViaje) return alert('Error creando viaje para ' + nombreVeh + ': ' + eViaje.message);
+        delete borradorVehiculos[`${fecha}__${nombreVeh}`];
+        viajeId = newId;
+        await cargarViajesDesdeNube();
+      }
+
+      const idsSet = new Set(idsSel);
+      obtenerPedidosAprobadosParaRuteo().forEach(p => {
+        if (p.pedido_padre_id && idsSet.has(p.pedido_padre_id)) {
+          idsSet.add(p.id);
+        }
+      });
+
+      const { error } = await db.from('pedidos').update({ viaje_id: viajeId }).in('id', Array.from(idsSet));
+      if (error) return alert('Error asignando pedidos: ' + error.message);
+
+      const all = document.getElementById('chkRutAll');
+      if (all) all.checked = false;
+      await cargarPedidosDesdeNube();
+      const selDest = document.getElementById('rutViajeDestino');
+      if (selDest) selDest.value = viajeId;
+    }
+
+    async function quitarPedidoDeViaje(pedidoId) {
+      const idsQuitar = [pedidoId];
+      pedidosCache.forEach(p => {
+        if (p.pedido_padre_id === pedidoId) idsQuitar.push(p.id);
+      });
+      const { error } = await db.from('pedidos').update({ viaje_id: null }).in('id', idsQuitar);
+      if (error) return alert('Error quitando pedido: ' + error.message);
+      await cargarPedidosDesdeNube();
+    }
+
+    async function marcarViajeConcretado(viajeId) {
+      const v = viajesCache.find(x => x.id === viajeId);
+      if (!v) return;
+      const paradas = agruparParadasPorViaje(viajeId);
+      if (!confirm(`¿Marcar el viaje "${v.vehiculo}" (${paradas.length} paradas) como CONCRETADO?\nPasará al historial en la pestaña "✅ Concretados".`)) return;
+
+      const { error } = await db.from('viajes').update({ estado: 'CONCRETADO' }).eq('id', viajeId);
+      if (error) return alert('Error cerrando viaje: ' + error.message);
+      await recargarRuteo();
+    }
+
+    async function reabrirViajeConcretado(viajeId) {
+      if (rolActivo !== 'admin') return;
+      if (!confirm('¿Reabrir este viaje para volver a verlo en Ruteo activo?')) return;
+      const { error } = await db.from('viajes').update({ estado: 'ABIERTO' }).eq('id', viajeId);
+      if (error) return alert('Error reabriendo viaje: ' + error.message);
+      document.getElementById('boxConcDetalle').classList.remove('show');
+      concViajeIdActual = null;
+      await recargarRuteo();
+    }
+
+    // ==================== HISTORIAL DE REPARTOS CONCRETADOS ====================
+    function limpiarFiltrosConcretados() {
+      document.getElementById('concFechaDesde').value = '';
+      document.getElementById('concFechaHasta').value = '';
+      document.getElementById('concFiltroVehiculo').value = '';
+      document.getElementById('concFiltroCliente').value = '';
+      renderConcretados();
+    }
+
+    function obtenerViajesConcretadosFiltrados() {
+      const desde = document.getElementById('concFechaDesde')?.value || '';
+      const hasta = document.getElementById('concFechaHasta')?.value || '';
+      const qVeh = (document.getElementById('concFiltroVehiculo')?.value || '').trim().toLowerCase();
+      const qCli = (document.getElementById('concFiltroCliente')?.value || '').trim().toLowerCase();
+
+      return viajesCache.filter(v => {
+        if (String(v.estado || '').toUpperCase() !== 'CONCRETADO') return false;
+        if (rolActivo !== 'admin') {
+          const pedsViaje = pedidosCache.filter(p => p.viaje_id === v.id);
+          const tieneDeMiSuc = pedsViaje.some(p => String(p.sucursal || 'CLAYPOLE').trim().toUpperCase() === sucursalActiva);
+          if (!tieneDeMiSuc) return false;
+        }
+        const f = v.fecha || fechaLocalIso(v.creado_en);
+        if (desde && (!f || f < desde)) return false;
+        if (hasta && (!f || f > hasta)) return false;
+        if (qVeh) {
+          const hayVeh = [v.vehiculo, v.chofer, v.zona].some(val => String(val || '').toLowerCase().includes(qVeh));
+          if (!hayVeh) return false;
+        }
+        if (qCli) {
+          const paradas = agruparParadasPorViaje(v.id);
+          const hayCli = paradas.some(par =>
+            String(par.entidad || '').toLowerCase().includes(qCli) ||
+            String(par.nombre_cliente || '').toLowerCase().includes(qCli)
+          );
+          if (!hayCli) return false;
+        }
+        return true;
+      });
+    }
+
+    function renderConcretados() {
+      const tbody = document.getElementById('tablaConcretados');
+      if (!tbody) return;
+      const lista = obtenerViajesConcretadosFiltrados();
+
+      let totParadas = 0, totUnid = 0, totMonto = 0;
+      const filas = lista.map(v => {
+        const paradas = agruparParadasPorViaje(v.id);
+        const vUnid = paradas.reduce((acc, p) => acc + p.unidTotal, 0);
+        const vVenta = paradas.reduce((acc, p) => acc + p.venta, 0);
+        totParadas += paradas.length;
+        totUnid += vUnid;
+        totMonto += vVenta;
+
+        return `<tr>
+          <td class="mono">${escHtml(v.fecha || fechaLocalIso(v.creado_en) || '-')}</td>
+          <td><strong>${escHtml(v.vehiculo)}</strong></td>
+          <td>${escHtml(v.chofer || '-')}</td>
+          <td>${escHtml(v.zona || '-')}</td>
+          <td class="mono">${paradas.length}</td>
+          <td class="mono">${vUnid}</td>
+          <td class="mono">$${fmtPesos(vVenta)}</td>
+          <td><span class="badge ok">✅ CONCRETADO</span></td>
+          <td style="display:flex; gap:6px; flex-wrap:wrap;">
+            <button type="button" class="btn-primary" style="padding:4px 9px; font-size:0.78rem;" onclick="abrirConcretadoDetalle('${escHtml(v.id)}')">👁️ Paradas</button>
+            <button type="button" class="btn-outline" style="padding:4px 9px; font-size:0.78rem;" onclick="imprimirHojaRuta('${escHtml(v.id)}')">🖨️ Ruta</button>
+          </td>
+        </tr>`;
+      });
+
+      document.getElementById('kpiConcViajes').textContent = lista.length;
+      document.getElementById('kpiConcParadas').textContent = totParadas;
+      document.getElementById('kpiConcUnid').textContent = totUnid;
+      document.getElementById('kpiConcTotal').textContent = '$' + fmtPesos(totMonto);
+
+      tbody.innerHTML = filas.length
+        ? filas.join('')
+        : '<tr><td colspan="9" style="text-align:center; color:#71717a;">Todavía no hay repartos concretados con esos filtros.</td></tr>';
+    }
+
+    function abrirConcretadoDetalle(viajeId) {
+      const v = viajesCache.find(x => x.id === viajeId);
+      if (!v) return;
+      concViajeIdActual = viajeId;
+      const paradas = agruparParadasPorViaje(viajeId);
+      const totUnid = paradas.reduce((acc, p) => acc + p.unidTotal, 0);
+      const totVenta = paradas.reduce((acc, p) => acc + p.venta, 0);
+
+      document.getElementById('boxConcDetalle').classList.add('show');
+      document.getElementById('tituloConcDetalle').textContent = `Viaje ${v.vehiculo} (${v.fecha || ''}) — CONCRETADO`;
+      document.getElementById('metaConcDetalle').textContent =
+        `Chofer: ${v.chofer || '-'} | Zona: ${v.zona || '-'} | Paradas: ${paradas.length} | Unidades: ${totUnid} | Total entregado: $${fmtPesos(totVenta)}`;
+
+      const btnReabrir = document.getElementById('btnConcReabrir');
+      if (btnReabrir) btnReabrir.style.display = rolActivo === 'admin' ? 'inline-block' : 'none';
+
+      document.getElementById('tablaConcDetalle').innerHTML = paradas.length ? paradas.map((par, i) => {
+        const idsTxt = par.grupo.map(g => g.pedido_padre_id ? `📎 ${g.id}` : g.id).join(', ');
+        const btnsImp = par.grupo.map(g =>
+          `<button type="button" class="btn-outline" style="padding:3px 7px; font-size:0.74rem;" onclick="imprimirPedido('${escHtml(g.id)}')">🖨️ ${g.pedido_padre_id ? 'Agreg.' : 'Pedido'}</button>`
+        ).join(' ');
+        return `<tr>
+          <td class="mono">${i + 1}</td>
+          <td class="mono">${escHtml(par.entidad)}</td>
+          <td>${escHtml(par.nombre_cliente)}</td>
+          <td>${escHtml(par.direccion_cliente)}</td>
+          <td class="mono" style="font-size:0.76rem;">${escHtml(idsTxt)}</td>
+          <td class="mono">${par.unidTotal}</td>
+          <td class="mono">$${fmtPesos(par.venta)}</td>
+          <td>${btnsImp}</td>
+        </tr>`;
+      }).join('') : '<tr><td colspan="8" style="text-align:center; color:#71717a;">Sin paradas registradas.</td></tr>';
+    }
+
+    function exportarConcretadosExcel() {
+      const lista = obtenerViajesConcretadosFiltrados();
+      if (!lista.length) return alert('No hay repartos concretados filtrados para exportar.');
+
+      const filasViajes = [];
+      const filasParadas = [];
+
+      lista.forEach(v => {
+        const paradas = agruparParadasPorViaje(v.id);
+        const totUnid = paradas.reduce((acc, p) => acc + p.unidTotal, 0);
+        const totVenta = paradas.reduce((acc, p) => acc + p.venta, 0);
+        filasViajes.push({
+          'Fecha': v.fecha || fechaLocalIso(v.creado_en),
+          'ID Viaje': v.id,
+          'Vehículo': v.vehiculo,
+          'Chofer': v.chofer || '-',
+          'Zona': v.zona || '-',
+          'Paradas': paradas.length,
+          'Unidades': totUnid,
+          'Total ($)': Number(totVenta.toFixed(2)),
+          'Estado': 'CONCRETADO'
+        });
+        paradas.forEach((par, i) => {
+          filasParadas.push({
+            'Fecha': v.fecha || fechaLocalIso(v.creado_en),
+            'Vehículo': v.vehiculo,
+            'Chofer': v.chofer || '-',
+            'Parada #': i + 1,
+            'ENTIDAD': par.entidad,
+            'Cliente': par.nombre_cliente,
+            'Dirección': par.direccion_cliente,
+            'Pedidos Incluidos': par.grupo.map(g => g.id).join(' + '),
+            'Unidades': par.unidTotal,
+            'Total ($)': Number(par.venta.toFixed(2))
+          });
+        });
+      });
+
+      const wb = XLSX.utils.book_new();
+      XLSX.utils.book_append_sheet(wb, XLSX.utils.json_to_sheet(filasViajes), 'Viajes_Concretados');
+      XLSX.utils.book_append_sheet(wb, XLSX.utils.json_to_sheet(filasParadas), 'Paradas_Entregadas');
+      XLSX.writeFile(wb, `EnCaja_Repartos_Concretados_${hoyLocalIso()}.xlsx`);
+    }
+
+    async function borrarViaje(viajeId) {
+      if (!confirm('¿Vaciar y quitar este viaje activo? Los pedidos volverán a quedar sin asignar.')) return;
+      await db.from('pedidos').update({ viaje_id: null }).eq('viaje_id', viajeId);
+      await db.from('viajes').delete().eq('id', viajeId);
+      await recargarRuteo();
+    }
+
+    function actualizarMarkersMapa() {
+      if (!mapaRuteo || !capaMarkersRuteo) return;
+      capaMarkersRuteo.clearLayers();
+      const bounds = [];
+
+      // Pin fijo del depósito
+      L.circleMarker([DEPOSITO.lat, DEPOSITO.lng], {
+        radius: 10,
+        fillColor: '#0f0f10',
+        color: '#22c55e',
+        weight: 3,
+        opacity: 1,
+        fillOpacity: 1
+      }).addTo(capaMarkersRuteo).bindPopup(`<strong>🏠 ${escHtml(DEPOSITO.nombre)}</strong><br/>${escHtml(DEPOSITO.direccion)}`);
+      bounds.push([DEPOSITO.lat, DEPOSITO.lng]);
+
+      obtenerPedidosAprobadosParaRuteo().forEach(p => {
+        const cli = clientesMap.get(normCod(p.entidad));
+        if (!cli || !cli.lat || !cli.lng) return;
+        const lat = num(cli.lat);
+        const lng = num(cli.lng);
+        if (!lat || !lng) return;
+
+        const col = colorViaje(p.viaje_id);
+        const vObj = p.viaje_id ? viajesCache.find(v => v.id === p.viaje_id) : null;
+        const marker = L.circleMarker([lat, lng], {
+          radius: 9,
+          fillColor: col,
+          color: '#ffffff',
+          weight: 2,
+          opacity: 1,
+          fillOpacity: 0.92
+        }).addTo(capaMarkersRuteo);
+
+        marker.bindPopup(
+          `<strong>${escHtml(p.entidad)} — ${escHtml(p.nombre_cliente)}</strong><br/>` +
+          `${escHtml(p.direccion_cliente)}<br/>` +
+          `Viaje: <strong>${vObj ? escHtml(vObj.vehiculo) : 'Sin asignar'}</strong>`
+        );
+        bounds.push([lat, lng]);
+      });
+
+      if (bounds.length) {
+        mapaRuteo.fitBounds(bounds, { padding: [30, 30], maxZoom: 14 });
+      }
+    }
+
+    function limpiarDireccionParaGeo(dirRaw, locRaw) {
+      let dir = String(dirRaw || '').trim();
+      const loc = String(locRaw || '').trim();
+
+      if (loc && dir.toUpperCase().endsWith(loc.toUpperCase())) {
+        dir = dir.slice(0, -loc.length).trim();
+      }
+
+      dir = dir
+        .replace(/\b(S\/N|SN|ESQ\.?|ENTRE|E\/|B°|BARRIO|MZ|MANZANA|CASA|PISO|DTO|DPTO|LOC\.?)\b.*/gi, '')
+        .replace(/^AV\.?\s+/i, 'Avenida ')
+        .replace(/^GRAL\.?\s+/i, 'General ')
+        .replace(/^C\.\s+/i, 'Calle ')
+        .replace(/[,\-\s]+$/g, '')
+        .trim();
+
+      return { dir, loc };
+    }
+
+    async function consultarNominatim(texto) {
+      const q = encodeURIComponent(texto);
+      const resp = await fetch(`https://nominatim.openstreetmap.org/search?format=json&limit=1&countrycodes=ar&q=${q}`);
+      const data = await resp.json();
+      if (data && data.length > 0) {
+        return { lat: Number(data[0].lat), lng: Number(data[0].lon) };
+      }
+      return null;
+    }
+
+    async function geocodificarPedidosDeHoy() {
+      const btn = document.getElementById('btnGeocodificar');
+      const msg = document.getElementById('msgGeocodificar');
+      const aprobados = obtenerPedidosAprobadosParaRuteo();
+
+      const pendientesMap = new Map();
+      aprobados.forEach(p => {
+        const ent = normCod(p.entidad);
+        if (!ent || ent === '-') return;
+        const cli = clientesMap.get(ent);
+        if (cli && num(cli.lat) !== 0 && num(cli.lng) !== 0) return;
+
+        const dirRaw = cli ? (cli.direccion || '') : String(p.direccion_cliente || '').split(' - ')[0];
+        const locRaw = cli ? (cli.localidad || '') : (String(p.direccion_cliente || '').includes(' - ') ? String(p.direccion_cliente || '').split(' - ').pop() : '');
+        if (dirRaw || locRaw) {
+          pendientesMap.set(ent, { dirRaw, locRaw });
+        }
+      });
+
+      const lista = Array.from(pendientesMap.entries());
+      if (!lista.length) {
+        msg.className = 'hint ok-txt';
+        msg.textContent = 'Todos los clientes con pedidos aprobados ya tienen coordenadas guardadas ✓';
+        actualizarMarkersMapa();
+        return;
+      }
+
+      btn.disabled = true;
+      let okCount = 0;
+      let aproxCount = 0;
+      const fallidos = [];
+
+      for (let i = 0; i < lista.length; i++) {
+        const [entidad, { dirRaw, locRaw }] = lista[i];
+        const { dir, loc } = limpiarDireccionParaGeo(dirRaw, locRaw);
+        msg.className = 'hint';
+        msg.textContent = `⏳ Buscando coordenadas ${i + 1} / ${lista.length}: Entidad ${entidad}...`;
+
+        try {
+          let coord = null;
+          let esAprox = false;
+
+          if (dir && loc) {
+            coord = await consultarNominatim(`${dir}, ${loc}, Buenos Aires, Argentina`);
+          }
+          if (!coord && dir) {
+            await new Promise(r => setTimeout(r, 1100));
+            coord = await consultarNominatim(`${dir}, ${loc ? loc + ', ' : ''}Argentina`);
+          }
+          if (!coord && loc) {
+            await new Promise(r => setTimeout(r, 1100));
+            coord = await consultarNominatim(`${loc}, Buenos Aires, Argentina`);
+            if (coord) esAprox = true;
+          }
+
+          if (coord) {
+            await db.from('clientes').update({ lat: coord.lat, lng: coord.lng }).eq('entidad', entidad);
+            const cli = clientesMap.get(entidad) || { entidad };
+            cli.lat = coord.lat;
+            cli.lng = coord.lng;
+            clientesMap.set(entidad, cli);
+            okCount++;
+            if (esAprox) aproxCount++;
+          } else {
+            fallidos.push(`Ent. ${entidad} ("${dirRaw} - ${locRaw}")`);
+          }
+        } catch (err) {
+          console.warn('Error geocodificando', entidad, err);
+          fallidos.push(`Ent. ${entidad} (error de red)`);
+        }
+
+        if (i < lista.length - 1) {
+          await new Promise(r => setTimeout(r, 1100));
+        }
+      }
+
+      btn.disabled = false;
+      msg.className = fallidos.length ? 'hint err-txt' : 'hint ok-txt';
+      let resumen = `✅ Geocodificación lista: ${okCount} de ${lista.length} ubicadas y guardadas en Supabase`;
+      if (aproxCount > 0) resumen += ` (${aproxCount} aproximada/s por localidad)`;
+      resumen += '.';
+      if (fallidos.length) resumen += ` No encontradas: ${fallidos.join(' | ')}`;
+      msg.textContent = resumen;
+
+      inicializarMapaRuteo();
+      renderRuteo();
+    }
+
+    async function copiarRutaWhatsapp(viajeId) {
+      const v = viajesCache.find(x => x.id === viajeId);
+      if (!v) return;
+      const paradas = agruparParadasPorViaje(viajeId);
+      if (!paradas.length) return alert('Este viaje no tiene paradas todavía.');
+
+      const lineas = paradas.map((par, i) => {
+        const cli = clientesMap.get(normCod(par.entidad));
+        const tel = cli && cli.telefono ? ` | Tel: ${cli.telefono}` : '';
+        const extraAgr = par.hijos.length > 0 ? ` (+${par.hijos.length} agreg.)` : '';
+        return `${i + 1}. *${par.nombre_cliente}* (Ent. ${par.entidad})${extraAgr}\n   ${par.direccion_cliente}${tel}`;
+      });
+      const msg = `*${(empresaNombreActual || EMPRESA_NOMBRE).toUpperCase()} — HOJA DE RUTA (ORDENADA)*\n🚚 ${v.vehiculo}${v.chofer ? ' | Chofer: ' + v.chofer : ''}${v.zona ? ' | Zona: ' + v.zona : ''}\n📅 ${v.fecha || ''}\n🏠 Salida: ${DEPOSITO.direccion}\n\n${lineas.join('\n\n')}`;
+      const ok = await copiarTextoSeguro(msg);
+      alert(ok ? 'Hoja de ruta copiada para WhatsApp ✓' : 'No se pudo copiar automáticamente.');
+    }
+
+    function abrirGoogleMapsViaje(viajeId) {
+      const paradas = agruparParadasPorViaje(viajeId);
+      if (!paradas.length) return alert('Este viaje no tiene paradas todavía.');
+
+      const dirs = paradas.map(par => {
+        const cli = clientesMap.get(normCod(par.entidad));
+        if (cli && cli.lat && cli.lng) return `${cli.lat},${cli.lng}`;
+        return `${String(par.direccion_cliente || '').replace(' - ', ', ')}, Buenos Aires, Argentina`;
+      });
+
+      const origin = encodeURIComponent(DEPOSITO.direccion);
+      const dest = encodeURIComponent(dirs[dirs.length - 1]);
+      const wp = dirs.length > 1 ? '&waypoints=' + encodeURIComponent(dirs.slice(0, -1).join('|')) : '';
+      window.open(`https://www.google.com/maps/dir/?api=1&origin=${origin}&destination=${dest}${wp}&travelmode=driving`, '_blank');
+    }
+
+    function obtenerLogoImpresionHtml() {
+      const logoSrc = window.CONFIG_LOGO_PRINT || 'logo-encaja-print.png';
+      return `
+        <div class="imp-brand">
+          <div class="imp-brand-logo-wrap">
+            <img
+              class="imp-logo"
+              src="${escHtml(logoSrc)}"
+              alt="EnCaja"
+            />
+            <div class="imp-brand-meta">
+              <span class="imp-brand-module">Reparto</span>
+              <span class="imp-brand-sub">${escHtml(empresaNombreActual || EMPRESA_NOMBRE)}</span>
+            </div>
+          </div>
+          <div class="imp-brand-fallback" style="display:none;">
+            <span class="imp-brand-title">EnCaja · Reparto</span>
+            <span class="imp-brand-sub">${escHtml(empresaNombreActual || EMPRESA_NOMBRE)}</span>
+          </div>
+        </div>
+      `;
+    }
+
+    function dispararImpresionConLogo(area) {
+      const img = area.querySelector('.imp-logo');
+      const logoWrap = area.querySelector('.imp-brand-logo-wrap');
+      const fallback = area.querySelector('.imp-brand-fallback');
+      let yaImprimio = false;
+      let timerFallback = null;
+
+      const mostrarFallback = () => {
+        if (logoWrap) logoWrap.style.display = 'none';
+        if (fallback) fallback.style.display = 'flex';
+      };
+
+      const lanzar = () => {
+        if (yaImprimio) return;
+        yaImprimio = true;
+        if (timerFallback) {
+          clearTimeout(timerFallback);
+          timerFallback = null;
+        }
+        window.print();
+      };
+
+      if (!img) {
+        mostrarFallback();
+        lanzar();
+        return;
+      }
+
+      if (img.complete) {
+        if (img.naturalWidth === 0) {
+          mostrarFallback();
+        }
+        lanzar();
+        return;
+      }
+
+      timerFallback = setTimeout(lanzar, 2000);
+      img.onload = () => {
+        if (typeof img.decode === 'function') {
+          img.decode().catch(() => {}).then(lanzar);
+        } else {
+          lanzar();
+        }
+      };
+      img.onerror = () => {
+        mostrarFallback();
+        lanzar();
+      };
+    }
+
+    function imprimirHojaRuta(viajeId) {
+      const v = viajesCache.find(x => x.id === viajeId);
+      if (!v) return;
+      const paradas = agruparParadasPorViaje(viajeId);
+      const fechaImp = new Date().toLocaleString('es-AR', { dateStyle: 'short', timeStyle: 'short' });
+
+      let totVenta = 0, totUnid = 0;
+      const filas = paradas.map((par, i) => {
+        const cli = clientesMap.get(normCod(par.entidad));
+        const tel = cli && cli.telefono ? cli.telefono : '-';
+        totVenta += par.venta;
+        totUnid += par.unidTotal;
+        const extraAgr = par.hijos.length > 0 ? ` <em>(incl. ${par.hijos.length} agreg.)</em>` : '';
+        return `<tr>
+          <td class="imp-center" style="font-family:'JetBrains Mono',monospace;"><strong>${i + 1}</strong></td>
+          <td><strong style="font-family:'JetBrains Mono',monospace;">${escHtml(par.entidad)}</strong> — ${escHtml(par.nombre_cliente)}${extraAgr}</td>
+          <td>${escHtml(par.direccion_cliente)}</td>
+          <td>${escHtml(tel)}</td>
+          <td class="imp-center" style="font-family:'JetBrains Mono',monospace;">${par.unidTotal}</td>
+          <td class="imp-num">$${fmtPesos(par.venta)}</td>
+          <td style="width:90px;"></td>
+        </tr>`;
+      }).join('');
+
+      const area = document.getElementById('areaImpresion');
+      area.innerHTML = `
+        <div class="imp-header">
+          ${obtenerLogoImpresionHtml()}
+          <div class="imp-titulo">
+            <h2>HOJA DE RUTA — ${escHtml(v.vehiculo.toUpperCase())}</h2>
+            <p>Salida: ${escHtml(DEPOSITO.direccion)} · Impreso: ${escHtml(fechaImp)}</p>
+          </div>
+        </div>
+        <div class="imp-meta">
+          <div><strong>VEHÍCULO:</strong> ${escHtml(v.vehiculo)}</div>
+          <div><strong>CHOFER:</strong> ${escHtml(v.chofer || '-')}</div>
+          <div><strong>ZONA:</strong> ${escHtml(v.zona || '-')}</div>
+          <div><strong>PARADAS (ORDEN ÓPTIMO):</strong> ${paradas.length}</div>
+        </div>
+        <table class="imp-table">
+          <thead>
+            <tr>
+              <th class="imp-center">#</th>
+              <th>CLIENTE</th>
+              <th>DIRECCIÓN / LOCALIDAD</th>
+              <th>TELÉFONO</th>
+              <th class="imp-center">UNID.</th>
+              <th class="imp-num">TOTAL</th>
+              <th class="imp-center">FIRMA / RECIB.</th>
+            </tr>
+          </thead>
+          <tbody>
+            ${filas || '<tr><td colspan="7" class="imp-center">Sin paradas asignadas.</td></tr>'}
+          </tbody>
+        </table>
+        <div class="imp-totales">
+          <div class="imp-resumen-izq">
+            <div><strong>Total paradas:</strong> ${paradas.length}</div>
+            <div><strong>Total unidades:</strong> ${totUnid} unid.</div>
+          </div>
+          <div class="imp-total-box">
+            <span>Total carga</span>
+            <strong>$${fmtPesos(totVenta)}</strong>
+          </div>
+        </div>
+      `;
+      dispararImpresionConLogo(area);
+    }
+
+    function escHtml(v) {
+      return String(v ?? '')
+        .replace(/&/g, '&amp;')
+        .replace(/</g, '&lt;')
+        .replace(/>/g, '&gt;')
+        .replace(/"/g, '&quot;');
+    }
+
+    function fmtPesos(v) {
+      return num(v).toLocaleString('es-AR', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+    }
+
+    function imprimirPedido(id) {
+      const p = pedidosCache.find(x => x.id === id);
+      if (!p) return;
+
+      const cli = clientesMap.get(normCod(p.entidad));
+      const telefono = cli && cli.telefono ? cli.telefono : '-';
+      // Encabezado con logo original de EnCaja (con respaldo tipográfico)
+      const fechaImp = new Date().toLocaleString('es-AR', { dateStyle: 'short', timeStyle: 'short' });
+      const modTexto = etiquetaModalidad(p.modalidad).toUpperCase();
+      const prefAgregImp = p.pedido_padre_id ? `AGREGADO DE ${escHtml(p.pedido_padre_id)} · ` : '';
+      const tituloHoja = p.armado ? `${prefAgregImp}PEDIDO ARMADO (${modTexto}) — PARA FACTURAR` : `${prefAgregImp}PEDIDO PARA ARMAR (${modTexto})`;
+      const estadoHoja = `${escHtml(p.estado_admin)} · ${p.armado ? 'ARMADO' : 'PENDIENTE DE ARMAR'}`;
+
+      let totalFacturar = 0;
+      let totalUnid = 0;
+      let itemsFacturados = 0;
+      const listaFaltantes = [];
+      const listaDevoluciones = [];
+
+      const filasHtml = (p.items || []).map(it => {
+        const cant = num(it.cant);
+        const falt = num(it.faltante);
+        const dev = num(it.devolucion);
+        const uxb = Math.max(1, num(it.uxb) || 1);
+        const sale = Math.max(0, calcUnid(cant, it.tipo, uxb) - calcUnid(falt, it.tipo, uxb));
+        const devUnid = Math.min(sale, calcUnid(dev, it.tipo, uxb));
+        const neto = Math.max(0, sale - devUnid);
+        const precio = num(it.precio_unit);
+        const sub = neto * precio;
+
+        totalFacturar += sub;
+        totalUnid += neto;
+        if (neto > 0) itemsFacturados++;
+        if (falt > 0) {
+          listaFaltantes.push(`COD ${escHtml(it.cod)} — ${escHtml(it.nombre)}: faltan ${falt} ${escHtml(it.tipo)}`);
+        }
+        if (dev > 0) {
+          listaDevoluciones.push(`COD ${escHtml(it.cod)} — ${escHtml(it.nombre)}: devolvió ${dev} ${escHtml(it.tipo)}`);
+        }
+
+        const clsCero = neto === 0 ? ' class="imp-cero"' : '';
+        return `<tr${clsCero}>
+          <td style="font-family:'JetBrains Mono',monospace;"><strong>${escHtml(it.cod)}</strong></td>
+          <td>${escHtml(it.nombre)}</td>
+          <td class="imp-center">${escHtml(it.tipo)}</td>
+          <td class="imp-center" style="font-family:'JetBrains Mono',monospace;">${uxb}</td>
+          <td class="imp-center" style="font-family:'JetBrains Mono',monospace;">${cant}</td>
+          <td class="imp-center" style="font-family:'JetBrains Mono',monospace;">${falt}${dev > 0 ? ' / Dev ' + dev : ''}</td>
+          <td class="imp-center" style="font-family:'JetBrains Mono',monospace;"><strong>${neto}</strong></td>
+          <td class="imp-num">$${fmtPesos(precio)}</td>
+          <td class="imp-num"><strong>$${fmtPesos(sub)}</strong></td>
+        </tr>`;
+      }).join('');
+
+      const bloqueFaltantes = (listaFaltantes.length ? `<div class="imp-faltantes"><strong>Faltantes informados (${listaFaltantes.length}):</strong><br/>${listaFaltantes.join('<br/>')}</div>` : '') +
+        (listaDevoluciones.length ? `<div class="imp-faltantes"><strong>Devoluciones del cliente (${listaDevoluciones.length}):</strong>${p.nota_devolucion ? ` <em>(${escHtml(p.nota_devolucion)})</em>` : ''}<br/>${listaDevoluciones.join('<br/>')}</div>` : '');
+
+      const area = document.getElementById('areaImpresion');
+      area.innerHTML = `
+        <div class="imp-header">
+          ${obtenerLogoImpresionHtml()}
+          <div class="imp-titulo">
+            <h2>${tituloHoja}</h2>
+            <p>Modalidad: ${modTexto} · Impreso: ${escHtml(fechaImp)}</p>
+          </div>
+        </div>
+
+        <div class="imp-meta">
+          <div><strong>ENTIDAD:</strong> ${escHtml(p.entidad)}</div>
+          <div><strong>ID PEDIDO:</strong> ${escHtml(p.id)}</div>
+          <div><strong>CLIENTE:</strong> ${escHtml(p.nombre_cliente)}</div>
+          <div><strong>FECHA / HORA PEDIDO:</strong> ${escHtml(formatoFechaHora(p))}</div>
+          <div><strong>DIRECCIÓN:</strong> ${escHtml(p.direccion_cliente)}</div>
+          <div><strong>VENDEDOR / OPERADOR:</strong> ${escHtml(p.operador)}</div>
+          <div><strong>TELÉFONO:</strong> ${escHtml(telefono)}</div>
+          <div><strong>MODALIDAD / ESTADO:</strong> ${modTexto} · ${estadoHoja}</div>
+        </div>
+
+        <table class="imp-table">
+          <thead>
+            <tr>
+              <th>COD</th>
+              <th>ARTÍCULO</th>
+              <th class="imp-center">TIPO</th>
+              <th class="imp-center">UXB</th>
+              <th class="imp-center">PEDIDA</th>
+              <th class="imp-center">FALT.</th>
+              <th class="imp-center">A FACTURAR (UNID.)</th>
+              <th class="imp-num">PRECIO UNIT.</th>
+              <th class="imp-num">SUBTOTAL</th>
+            </tr>
+          </thead>
+          <tbody>
+            ${filasHtml || '<tr><td colspan="9" class="imp-center">Sin artículos cargados.</td></tr>'}
+          </tbody>
+        </table>
+
+        <div class="imp-totales">
+          <div class="imp-resumen-izq">
+            <div><strong>Artículos a facturar:</strong> ${itemsFacturados} de ${(p.items || []).length}</div>
+            <div><strong>Total unidades a facturar:</strong> ${totalUnid} unid.</div>
+            <div><strong>Artículos con faltante:</strong> ${listaFaltantes.length}</div>
+          </div>
+          <div class="imp-total-box">
+            <span>Total a facturar (${modTexto})</span>
+            <strong>$${fmtPesos(totalFacturar)}</strong>
+          </div>
+        </div>
+
+        ${bloqueFaltantes}
+
+        <div class="imp-firmas">
+          <div class="imp-firma-linea">Armado por</div>
+          <div class="imp-firma-linea">Facturado por</div>
+          <div class="imp-firma-linea">N° Comprobante / Factura</div>
+        </div>
+      `;
+
+      dispararImpresionConLogo(area);
+    }
+
+    function leerExcel(file, cb) {
+      const reader = new FileReader();
+      reader.onload = e => {
+        const wb = XLSX.read(new Uint8Array(e.target.result), { type: 'array' });
+        const sheetName = wb.SheetNames.includes('clientes') ? 'clientes' : wb.SheetNames[0];
+        cb(XLSX.utils.sheet_to_json(wb.Sheets[sheetName], { defval: '' }));
+      };
+      reader.readAsArrayBuffer(file);
+    }
+
+    function subirClientesNube(ev) {
+      const file = ev.target.files[0];
+      if (!file) return;
+      const msgEl = document.getElementById('msgClientesNube');
+      msgEl.className = 'hint';
+      msgEl.textContent = 'Leyendo archivo de clientes...';
+
+      leerExcel(file, async rows => {
+        const dedup = new Map();
+        rows.forEach(r => {
+          const entidad = normCod(r['ENTIDAD'] ?? r['entidad'] ?? '');
+          if (!entidad) return;
+          const rawNombre = String(r['NOMBRE'] ?? r['nombre'] ?? '').trim();
+          dedup.set(entidad, {
+            entidad,
+            nombre: rawNombre || ('SIN NOMBRE ' + entidad),
+            direccion: String(r['DIRECCIÓN'] ?? r['DIRECCION'] ?? r['direccion'] ?? '').trim(),
+            localidad: String(r['LOCALIDAD'] ?? r['localidad'] ?? '').trim(),
+            telefono: String(r['TELEFONO'] ?? r['telefono'] ?? '').trim()
+          });
+        });
+        const mapped = Array.from(dedup.values());
+
+        for (let i = 0; i < mapped.length; i += 500) {
+          msgEl.textContent = `Subiendo clientes: ${Math.min(i + 500, mapped.length).toLocaleString()} / ${mapped.length.toLocaleString()}...`;
+          const { error } = await db.from('clientes').upsert(mapped.slice(i, i + 500));
+          if (error) {
+            msgEl.className = 'hint err-txt';
+            msgEl.textContent = 'Error subiendo clientes: ' + error.message;
+            return;
+          }
+        }
+        msgEl.className = 'hint ok-txt';
+        msgEl.textContent = `Subidos ${mapped.length.toLocaleString()} clientes a Supabase ✓`;
+        await cargarMaestrosNube();
+      });
+    }
+
+    function subirPreciosNube(ev) {
+      const file = ev.target.files[0];
+      if (!file) return;
+      const msgEl = document.getElementById('msgPreciosNube');
+      msgEl.className = 'hint';
+      msgEl.textContent = 'Leyendo archivo de precios...';
+
+      leerExcel(file, async rows => {
+        const dedup = new Map();
+        rows.forEach(r => {
+          const cod = normCod(r['COD'] ?? r['cod'] ?? '');
+          const nombre = String(r['NOMBRE'] ?? r['nombre'] ?? '').trim();
+          if (!cod || !nombre) return;
+          const uxbClean = Math.max(1, Math.round(num(r['UXB'] ?? r['uxb'] ?? 1)) || 1);
+          dedup.set(cod, {
+            cod,
+            nombre,
+            uxb: uxbClean,
+            stock: num(r['STOCK']),
+            costo_iva: num(r['COSTO C/IVA']),
+            precio_uni: num(r['PRECIO UNI / OFERTA SI APLCIA']),
+            cant2: num(r['DTO X CANT2']),
+            precio2: num(r['PRECIO2']),
+            cant3: num(r['DTO X CANT3']),
+            precio3: num(r['PRECIO3'])
+          });
+        });
+        const mapped = Array.from(dedup.values());
+
+        for (let i = 0; i < mapped.length; i += 500) {
+          msgEl.textContent = `Subiendo precios: ${Math.min(i + 500, mapped.length).toLocaleString()} / ${mapped.length.toLocaleString()}...`;
+          const { error } = await db.from('articulos').upsert(mapped.slice(i, i + 500));
+          if (error) {
+            msgEl.className = 'hint err-txt';
+            msgEl.textContent = 'Error subiendo precios: ' + error.message;
+            return;
+          }
+        }
+        msgEl.className = 'hint ok-txt';
+        msgEl.textContent = `Subidos ${mapped.length.toLocaleString()} artículos a Supabase ✓`;
+        await cargarMaestrosNube();
+      });
+    }
+
+    iniciar();
+  </script>
+</body>
+</html>
