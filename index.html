@@ -280,6 +280,128 @@
       margin: 0;
       cursor: pointer;
     }
+    .kpi-card.kpi-clickable {
+      cursor: pointer;
+      transition: transform 0.12s ease, box-shadow 0.12s ease, border-color 0.12s ease;
+    }
+    .kpi-card.kpi-clickable:hover {
+      transform: translateY(-1px);
+      box-shadow: 0 4px 12px rgba(180, 83, 9, 0.16);
+      border-color: var(--ec-warn);
+    }
+    .kpi-sub {
+      display: block;
+      font-size: 0.68rem;
+      color: var(--ec-warn);
+      margin-top: 3px;
+      font-weight: 500;
+      line-height: 1.2;
+    }
+    .dev-panel-card {
+      background: var(--ec-warn-bg);
+      border: 1px solid var(--ec-warn-border);
+      border-left: 4px solid var(--ec-warn);
+      border-radius: 10px;
+      padding: 12px;
+      margin-bottom: 14px;
+    }
+    .dev-head-bar {
+      display: flex;
+      flex-wrap: wrap;
+      justify-content: space-between;
+      align-items: center;
+      gap: 8px;
+    }
+    .dev-controls {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 8px;
+      align-items: center;
+      margin-top: 8px;
+    }
+    .dev-controls input, .dev-controls select {
+      width: auto;
+      min-width: 170px;
+      flex: 1 1 180px;
+      padding: 6px 9px;
+      font-size: 0.8rem;
+      background: var(--ec-white);
+    }
+    .dev-summary-card {
+      background: var(--ec-warn-bg);
+      border: 1px solid var(--ec-warn-border);
+      border-left: 4px solid var(--ec-warn);
+      border-radius: 8px;
+      padding: 10px 14px;
+      margin: 8px 0 10px;
+      font-size: 0.82rem;
+      line-height: 1.48;
+      color: var(--ec-text);
+    }
+    .dev-summary-card ul {
+      margin: 5px 0 0;
+      padding-left: 18px;
+    }
+    .dev-row-hl {
+      background: var(--ec-warn-bg) !important;
+    }
+    .dev-row-hl:hover {
+      background: #fef3c7 !important;
+    }
+    .dev-badge-btn {
+      background: var(--ec-warn-bg);
+      color: var(--ec-warn);
+      border: 1px solid var(--ec-warn-border);
+      border-radius: 999px;
+      padding: 2px 7px;
+      font-size: 0.7rem;
+      font-weight: 700;
+      font-family: var(--font-mono);
+      cursor: pointer;
+    }
+    .dev-badge-btn:hover {
+      background: #fef3c7;
+      opacity: 1;
+    }
+    .dev-badge-btn.bad-tone {
+      background: var(--ec-bad-bg);
+      color: var(--ec-bad);
+      border-color: var(--ec-bad-border);
+    }
+    .dev-badge-btn.bad-tone:hover {
+      background: #fee2e2;
+    }
+    .link-id-btn {
+      display: block;
+      background: transparent;
+      border: none;
+      padding: 0;
+      margin-top: 2px;
+      font-size: 0.66rem;
+      font-family: var(--font-mono);
+      font-weight: 600;
+      color: var(--ec-salon);
+      text-decoration: underline;
+      cursor: pointer;
+      text-align: left;
+    }
+    .link-id-btn:hover { opacity: 0.8; }
+    .pedido-id-sub {
+      display: block;
+      font-size: 0.65rem;
+      color: var(--ec-slate);
+      font-family: var(--font-mono);
+      margin-top: 2px;
+      font-weight: 500;
+    }
+    .dev-item-sub {
+      display: block;
+      font-size: 0.67rem;
+      color: var(--ec-warn);
+      font-family: var(--font-mono);
+      margin-top: 2px;
+      font-weight: 600;
+    }
 
     /* BARRA DE CARGA EN VIVO */
     .load-bar {
@@ -1409,6 +1531,7 @@
           </div>
         </div>
         <p id="metaVendDetalle" class="hint"></p>
+        <div id="metaVendDevoluciones" class="dev-summary-card" style="display:none;"></div>
         <div class="table-wrap">
           <table>
             <thead>
@@ -1419,7 +1542,8 @@
                 <th>UXB</th>
                 <th>Pedida</th>
                 <th>Faltante</th>
-                <th>Sale (Unid.)</th>
+                <th>Dev.</th>
+                <th>Neto (Unid.)</th>
                 <th>Precio Unit.</th>
                 <th>Subtotal</th>
               </tr>
@@ -1554,6 +1678,14 @@
             </select>
           </div>
           <div>
+            <label>Devoluciones</label>
+            <select id="adminFiltroDevoluciones" onchange="renderAdmin()">
+              <option value="TODOS">Todos</option>
+              <option value="CON_DEVOLUCIONES">Con devoluciones</option>
+              <option value="SIN_DEVOLUCIONES">Sin devoluciones</option>
+            </select>
+          </div>
+          <div>
             <label>Margen Mínimo (%)</label>
             <input id="margenMin" type="number" value="13" step="0.5" oninput="this.dataset.touched='1'; renderAdmin()" />
           </div>
@@ -1568,7 +1700,11 @@
       <div class="kpis-bar">
         <div class="kpi-card"><span>Pedidos mostrados</span><strong id="kpiAdminCant">0</strong></div>
         <div class="kpi-card"><span>Venta Bruta</span><strong id="kpiAdminVentaBruta">$0.00</strong></div>
-        <div class="kpi-card kpi-alerta"><span>Devoluciones ($)</span><strong id="kpiAdminDevolucion">$0.00</strong></div>
+        <div class="kpi-card kpi-alerta kpi-clickable" onclick="enfocarDetalleDevolucionesAdmin()" title="Ver qué pedidos y qué mercadería tuvieron devoluciones">
+          <span>Devoluciones ($)</span>
+          <strong id="kpiAdminDevolucion">$0.00</strong>
+          <small id="kpiAdminDevSub" class="kpi-sub">Sin devoluciones</small>
+        </div>
         <div class="kpi-card kpi-positivo"><span>Venta Neta</span><strong id="kpiAdminVenta">$0.00</strong></div>
         <div class="kpi-card kpi-positivo"><span>Ganancia Neta</span><strong id="kpiAdminGanancia">$0.00</strong></div>
         <div class="kpi-card kpi-positivo"><span>Margen promedio</span><strong id="kpiAdminMargen">0.00%</strong></div>
@@ -1591,6 +1727,47 @@
             </thead>
             <tbody id="tablaResumenOperadores"></tbody>
           </table>
+        </div>
+      </div>
+
+      <div id="boxResumenDevolucionesAdmin" class="dev-panel-card" style="display:none;">
+        <div class="dev-head-bar">
+          <div style="display:flex; align-items:center; gap:8px; flex-wrap:wrap;">
+            <h3 style="font-size:0.94rem; margin:0; color:var(--ec-warn);">↩️ Detalle de Devoluciones (Pedido y Mercadería)</h3>
+            <span id="badgeAdminDevCount" class="badge warn">0 ítems</span>
+          </div>
+          <div style="display:flex; gap:6px; flex-wrap:wrap;">
+            <button type="button" class="btn-dark" style="padding:5px 10px; font-size:0.76rem;" onclick="exportarDevolucionesExcel()" title="Exportar solo las devoluciones filtradas a Excel">📊 Excel Dev.</button>
+            <button id="btnToggleAdminDev" type="button" class="btn-secondary" style="padding:5px 10px; font-size:0.76rem;" onclick="toggleDetalleDevolucionesAdmin()">Ocultar</button>
+          </div>
+        </div>
+        <div id="metaResumenDevolucionesAdmin" class="hint" style="margin-top:4px; color:#78350f;"></div>
+        <div id="bodyAdminDevoluciones">
+          <div class="dev-controls">
+            <input id="adminDevQ" type="text" placeholder="Buscar por ID pedido, COD, artículo, cliente o motivo..." oninput="renderTablaDevolucionesAdmin()" />
+            <select id="adminDevFiltroOp" onchange="renderTablaDevolucionesAdmin()">
+              <option value="TODOS">Todos los operadores</option>
+            </select>
+            <button type="button" class="btn-secondary" style="padding:6px 10px; font-size:0.76rem;" onclick="limpiarFiltrosDetalleDevoluciones()">Limpiar</button>
+          </div>
+          <div class="table-wrap" style="margin-top:8px;">
+            <table>
+              <thead>
+                <tr>
+                  <th>Fecha / Pedido</th>
+                  <th>Cliente / Sucursal</th>
+                  <th>Operador / Vehíc.</th>
+                  <th>COD / Artículo</th>
+                  <th>Cant. Dev.</th>
+                  <th>P. Unit.</th>
+                  <th>Monto Dev. ($)</th>
+                  <th>Motivo / Registró</th>
+                  <th>Acción</th>
+                </tr>
+              </thead>
+              <tbody id="tablaAdminDevoluciones"></tbody>
+            </table>
+          </div>
         </div>
       </div>
 
@@ -1866,6 +2043,7 @@
         <p id="metaAdminDetalle" class="hint"></p>
         <p id="trazaAdminDetalle" class="hint" style="margin:2px 0 8px; font-size:0.76rem;"></p>
         <div id="metaAdminConsolidado" class="consol-box" style="display:none;"></div>
+        <div id="metaAdminDevoluciones" class="dev-summary-card" style="display:none;"></div>
         <div id="avisoDevAdmin" class="hint" style="display:none; margin:4px 0 8px;">🔒 Las devoluciones solo se pueden cargar cuando el pedido figura como <strong>Entregado</strong>.</div>
         <div id="boxAdminNotaDevolucion" style="margin:8px 0 10px; display:none; gap:8px; flex-wrap:wrap; align-items:end;">
           <div style="flex:1 1 280px;">
@@ -2134,6 +2312,7 @@
           </div>
         </div>
         <p id="metaConcDetalle" class="hint"></p>
+        <div id="metaConcDevoluciones" class="dev-summary-card" style="display:none;"></div>
         <div class="table-wrap">
           <table>
             <thead>
@@ -2295,6 +2474,8 @@
     let clientesTieneZona = false;
     let clienteEditandoEntidad = null;
     let subtabAdminActiva = 'pedidos';
+    let adminDevPanelExpandido = true;
+    let adminDevItemsCache = [];
     let cargandoMaestros = false;
     let timerOcultarBarra = null;
     let timerAutoRefresh = null;
@@ -3951,6 +4132,7 @@
       armadorIdActual = null;
       concViajeIdActual = null;
       clienteEditandoEntidad = null;
+      adminDevItemsCache = [];
       pedidosCache = [];
       viajesCache = [];
       borradorVehiculos = {};
@@ -5092,9 +5274,10 @@
 
       tbody.innerHTML = filtrados.length ? filtrados.map(p => {
         const m = metricasPed(p);
-        const faltBadge = m.falt > 0
+        const faltBadge = (m.falt > 0
           ? `<span class="badge bad">${m.falt} falt.</span>`
-          : '<span style="color:#a1a1aa;">0</span>';
+          : '<span style="color:#a1a1aa;">0</span>') +
+          (m.dev > 0 ? `<br/><span class="badge warn" style="margin-top:2px;" title="Devoluciones registradas en este pedido">${m.dev} dev. (-$${fmtPesos(m.devMonto)})</span>` : '');
         const armadoTxt = p.estado_admin !== 'APROBADO'
           ? '<span style="color:#a1a1aa;">—</span>'
           : (viajeEsConcretado(p.viaje_id)
@@ -5136,26 +5319,50 @@
       const m = metricasPed(p);
       document.getElementById('boxVendDetalle').classList.add('show');
       document.getElementById('tituloVendDetalle').textContent = `Pedido ${p.id} — Entidad ${p.entidad} (${p.nombre_cliente})`;
+      const devMetaTxt = m.dev > 0 ? ` | Devoluciones: ${m.dev} (-$${fmtPesos(m.devMonto)})` : '';
       document.getElementById('metaVendDetalle').textContent =
-        `📍 Dirección: ${p.direccion_cliente || '-'} | Modalidad: ${etiquetaModalidad(p.modalidad)} | Estado: ${p.estado_admin} | Armado: ${p.armado ? 'ARMADO' : 'PENDIENTE'} | Faltantes: ${m.falt} | Total estimado: $${m.venta.toFixed(2)}`;
+        `📍 Dirección: ${p.direccion_cliente || '-'} | Modalidad: ${etiquetaModalidad(p.modalidad)} | Estado: ${p.estado_admin} | Armado: ${p.armado ? 'ARMADO' : 'PENDIENTE'} | Faltantes: ${m.falt}${devMetaTxt} | Total neto: $${m.venta.toFixed(2)}`;
+
+      const boxVendDev = document.getElementById('metaVendDevoluciones');
+      if (boxVendDev) {
+        const devItemsVend = construirItemsDevueltosDePedido(p);
+        if (devItemsVend.length) {
+          boxVendDev.style.display = 'block';
+          boxVendDev.innerHTML =
+            `<strong>↩️ Mercadería devuelta en este pedido (${devItemsVend.length} ítem${devItemsVend.length === 1 ? '' : 's'} · -$${fmtPesos(m.devMonto)}):</strong>` +
+            (p.nota_devolucion ? ` <br/><em>Motivo: ${escHtml(p.nota_devolucion)}</em>` : '') +
+            `<ul>${devItemsVend.map(d => `<li><span class="mono"><strong>${escHtml(d.cod)}</strong></span> — ${escHtml(d.nombre)}: <strong class="mono">${d.dev_cant} ${escHtml(d.tipo)} (${d.dev_unid} u.)</strong> · -$${fmtPesos(d.dev_monto)}</li>`).join('')}</ul>`;
+        } else {
+          boxVendDev.style.display = 'none';
+          boxVendDev.innerHTML = '';
+        }
+      }
 
       const btnEdit = document.getElementById('btnVendEditarDesdeDetalle');
       if (btnEdit) btnEdit.style.display = ((p.estado_admin === 'REVISAR' || p.estado_admin === 'PENDIENTE') && !p.viaje_id) ? 'inline-block' : 'none';
 
       document.getElementById('tablaVendDetalle').innerHTML = (p.items || []).map(it => {
         const sale = Math.max(0, calcUnid(it.cant, it.tipo, it.uxb) - calcUnid(it.faltante, it.tipo, it.uxb));
-        const subV = sale * num(it.precio_unit);
+        const devRaw = num(it.devolucion);
+        const devUnid = Math.min(sale, calcUnid(devRaw, it.tipo, it.uxb));
+        const neto = Math.max(0, sale - devUnid);
+        const subV = neto * num(it.precio_unit);
         const faltHtml = num(it.faltante) > 0
           ? `<span class="badge bad">${it.faltante}</span>`
           : '0';
-        return `<tr>
+        const devHtml = devRaw > 0
+          ? `<span class="badge warn">${devRaw} ${escHtml(it.tipo)}${devUnid !== devRaw ? ` (${devUnid} u.)` : ''}</span>`
+          : '0';
+        const trCls = devRaw > 0 ? ' class="dev-row-hl"' : '';
+        return `<tr${trCls}>
           <td class="mono">${escHtml(it.cod)}</td>
           <td class="col-wrap">${escHtml(it.nombre)}</td>
           <td>${escHtml(it.tipo)}</td>
           <td class="mono">${it.uxb}</td>
           <td class="mono">${it.cant}</td>
           <td class="mono">${faltHtml}</td>
-          <td class="mono">${sale}</td>
+          <td class="mono">${devHtml}</td>
+          <td class="mono"><strong>${neto}</strong></td>
           <td class="mono">$${num(it.precio_unit).toFixed(2)}</td>
           <td class="mono">$${subV.toFixed(2)}</td>
         </tr>`;
@@ -5206,6 +5413,203 @@
       return true;
     }
 
+    function construirItemsDevueltosDePedido(p) {
+      if (!p || !(p.items || []).length) return [];
+      const vObj = p.viaje_id ? viajesCache.find(x => x.id === p.viaje_id) : null;
+      const vehiculoTxt = vObj ? [vObj.vehiculo, vObj.chofer].filter(Boolean).join(' · ') : '-';
+      const out = [];
+      (p.items || []).forEach(it => {
+        const devCant = num(it.devolucion);
+        if (devCant <= 0) return;
+        const uxb = Math.max(1, num(it.uxb) || 1);
+        const sale = Math.max(0, calcUnid(it.cant, it.tipo, uxb) - calcUnid(it.faltante, it.tipo, uxb));
+        const devUnidRaw = calcUnid(devCant, it.tipo, uxb);
+        const devUnid = Math.min(sale, devUnidRaw);
+        const pUnit = num(it.precio_unit);
+        const devMonto = devUnid * pUnit;
+        out.push({
+          pedido_id: p.id,
+          fecha_hora: formatoFechaHora(p),
+          sucursal: normSucursal(p.sucursal),
+          modalidad: etiquetaModalidad(p.modalidad),
+          entidad: normCod(p.entidad),
+          nombre_cliente: p.nombre_cliente || '',
+          direccion_cliente: p.direccion_cliente || '-',
+          operador: String(p.operador || 'Sin operador').trim() || 'Sin operador',
+          vehiculo: vehiculoTxt,
+          cod: normCod(it.cod),
+          nombre: it.nombre || '',
+          tipo: it.tipo || 'u',
+          uxb,
+          sale,
+          dev_cant: devCant,
+          dev_unid_raw: devUnidRaw,
+          dev_unid: devUnid,
+          topeado: devUnidRaw > sale,
+          precio_unit: pUnit,
+          dev_monto: devMonto,
+          nota_devolucion: String(p.nota_devolucion || '').trim(),
+          devolucion_por: String(p.devolucion_por || '').trim(),
+          devolucion_en: p.devolucion_en || ''
+        });
+      });
+      return out;
+    }
+
+    function construirFilasDevoluciones(lista) {
+      const filas = [];
+      (lista || []).forEach(p => {
+        construirItemsDevueltosDePedido(p).forEach(d => filas.push(d));
+      });
+      return filas;
+    }
+
+    function enfocarDetalleDevolucionesAdmin() {
+      const box = document.getElementById('boxResumenDevolucionesAdmin');
+      if (!box) return;
+      box.style.display = 'block';
+      adminDevPanelExpandido = true;
+      const body = document.getElementById('bodyAdminDevoluciones');
+      const btn = document.getElementById('btnToggleAdminDev');
+      if (body) body.style.display = 'block';
+      if (btn) btn.textContent = 'Ocultar';
+      renderTablaDevolucionesAdmin();
+      box.scrollIntoView({ behavior: 'smooth', block: 'start' });
+      setTimeout(() => document.getElementById('adminDevQ')?.focus(), 250);
+    }
+
+    function toggleDetalleDevolucionesAdmin() {
+      adminDevPanelExpandido = !adminDevPanelExpandido;
+      const body = document.getElementById('bodyAdminDevoluciones');
+      const btn = document.getElementById('btnToggleAdminDev');
+      if (body) body.style.display = adminDevPanelExpandido ? 'block' : 'none';
+      if (btn) btn.textContent = adminDevPanelExpandido ? 'Ocultar' : 'Mostrar';
+    }
+
+    function filtrarDevolucionesPorOperador(op) {
+      const sel = document.getElementById('adminDevFiltroOp');
+      const q = document.getElementById('adminDevQ');
+      if (q) q.value = '';
+      if (sel) {
+        const existe = Array.from(sel.options).some(o => o.value === op);
+        sel.value = existe ? op : 'TODOS';
+      }
+      enfocarDetalleDevolucionesAdmin();
+    }
+
+    function limpiarFiltrosDetalleDevoluciones() {
+      const q = document.getElementById('adminDevQ');
+      if (q) q.value = '';
+      const sel = document.getElementById('adminDevFiltroOp');
+      if (sel) sel.value = 'TODOS';
+      renderTablaDevolucionesAdmin();
+    }
+
+    function obtenerDevolucionesSubfiltradas() {
+      const qNorm = normTextoBusqueda(document.getElementById('adminDevQ')?.value || '');
+      const tokens = qNorm ? qNorm.split(' ').filter(Boolean) : [];
+      const opFiltro = document.getElementById('adminDevFiltroOp')?.value || 'TODOS';
+      return adminDevItemsCache.filter(d => {
+        if (opFiltro !== 'TODOS' && d.operador !== opFiltro) return false;
+        if (!tokens.length) return true;
+        const hay = normTextoBusqueda([
+          d.pedido_id, d.entidad, d.nombre_cliente, d.operador, d.sucursal,
+          d.vehiculo, d.cod, d.nombre, d.nota_devolucion, d.devolucion_por
+        ].join(' '));
+        return tokens.every(t => hay.includes(t));
+      });
+    }
+
+    function renderTablaDevolucionesAdmin() {
+      const tbody = document.getElementById('tablaAdminDevoluciones');
+      const badge = document.getElementById('badgeAdminDevCount');
+      const meta = document.getElementById('metaResumenDevolucionesAdmin');
+      if (!tbody) return;
+
+      const filtrados = obtenerDevolucionesSubfiltradas();
+      const totalMonto = filtrados.reduce((acc, d) => acc + d.dev_monto, 0);
+      const totalUnid = filtrados.reduce((acc, d) => acc + d.dev_unid, 0);
+      const pedIds = new Set(filtrados.map(d => d.pedido_id));
+
+      if (badge) {
+        badge.textContent = `${filtrados.length} ítem${filtrados.length === 1 ? '' : 's'} · ${pedIds.size} ped.`;
+      }
+      if (meta) {
+        const esSub = filtrados.length !== adminDevItemsCache.length;
+        meta.innerHTML = adminDevItemsCache.length
+          ? `${esSub ? 'Subfiltro activo — ' : ''}Total impactado: <strong class="mono">$${fmtPesos(totalMonto)}</strong> (${totalUnid} unid. devueltas en ${pedIds.size} pedido${pedIds.size === 1 ? '' : 's'}).`
+          : 'No hay devoluciones registradas para los filtros actuales de Administrador.';
+      }
+
+      if (!filtrados.length) {
+        tbody.innerHTML = '<tr><td colspan="9" style="text-align:center; color:#71717a;">No hay devoluciones para mostrar con ese filtro.</td></tr>';
+        return;
+      }
+
+      tbody.innerHTML = filtrados.map(d => {
+        const cantTxt = `${d.dev_cant} ${escHtml(d.tipo)}` + (d.dev_unid !== d.dev_cant || d.topeado ? ` (${d.dev_unid} u.)` : '');
+        const topeHtml = d.topeado ? `<span class="dev-item-sub" title="La devolución cargada supera las unidades que salieron (${d.sale} u.); el monto se topó en ${d.sale} u.">tope ${d.sale} u.</span>` : '';
+        const regParts = [];
+        if (d.devolucion_por) regParts.push(d.devolucion_por);
+        if (d.devolucion_en) regParts.push(fmtFechaHoraCorta(d.devolucion_en));
+        const regTxt = regParts.length ? `<span class="cli-sub-dir">Registró: ${escHtml(regParts.join(' · '))}</span>` : '';
+        const motTxt = d.nota_devolucion ? `<strong>${escHtml(d.nota_devolucion)}</strong>` : '<span style="color:#a1a1aa;">Sin motivo cargado</span>';
+        return `<tr>
+          <td class="mono">
+            ${escHtml(d.fecha_hora)}
+            <button type="button" class="link-id-btn" data-pid="${escHtml(d.pedido_id)}" onclick="abrirAdminDetalle(this.dataset.pid)">${escHtml(d.pedido_id)}</button>
+          </td>
+          <td class="col-wrap">
+            <span class="mono" style="color:var(--ec-text-muted);">${escHtml(d.entidad)}</span> · <strong>${escHtml(d.nombre_cliente)}</strong>
+            <span class="cli-sub-dir">${escHtml(d.sucursal)} · ${escHtml(d.modalidad)}</span>
+          </td>
+          <td class="col-wrap">
+            <strong>${escHtml(d.operador)}</strong>
+            <span class="cli-sub-dir">🚚 ${escHtml(d.vehiculo)}</span>
+          </td>
+          <td class="col-wrap">
+            <span class="mono" style="color:var(--ec-text-muted);">${escHtml(d.cod)}</span> · <strong>${escHtml(d.nombre)}</strong>
+          </td>
+          <td class="mono"><strong>${cantTxt}</strong>${topeHtml}</td>
+          <td class="mono">$${fmtPesos(d.precio_unit)}</td>
+          <td class="mono" style="color:var(--ec-bad); font-weight:700;">-$${fmtPesos(d.dev_monto)}</td>
+          <td class="col-wrap">${motTxt}${regTxt}</td>
+          <td><button type="button" class="btn-primary" style="padding:4px 8px; font-size:0.74rem;" data-pid="${escHtml(d.pedido_id)}" onclick="abrirAdminDetalle(this.dataset.pid)">Ver pedido</button></td>
+        </tr>`;
+      }).join('');
+    }
+
+    function exportarDevolucionesExcel() {
+      if (rolActivo !== 'admin') return;
+      const filtrados = obtenerDevolucionesSubfiltradas();
+      if (!filtrados.length) return alert('No hay devoluciones filtradas para exportar.');
+      const filas = filtrados.map(d => ({
+        'Fecha / Hora': d.fecha_hora,
+        'ID Pedido': d.pedido_id,
+        'Sucursal': d.sucursal,
+        'Modalidad': d.modalidad,
+        'Vehículo / Chofer': d.vehiculo,
+        'ENTIDAD': d.entidad,
+        'NOMBRE Cliente': d.nombre_cliente,
+        'Operador': d.operador,
+        'COD': d.cod,
+        'Artículo': d.nombre,
+        'Tipo': d.tipo,
+        'UXB': d.uxb,
+        'Sale (Unid.)': d.sale,
+        'Devolución': d.dev_cant,
+        'Unid. Devueltas': d.dev_unid,
+        'Precio Unit. ($)': Number(d.precio_unit.toFixed(2)),
+        'Monto Devuelto ($)': Number(d.dev_monto.toFixed(2)),
+        'Motivo Devolución': d.nota_devolucion,
+        'Registrado por': d.devolucion_por,
+        'Fecha Registro': d.devolucion_en ? fmtFechaHoraCorta(d.devolucion_en) : ''
+      }));
+      const wb = XLSX.utils.book_new();
+      XLSX.utils.book_append_sheet(wb, XLSX.utils.json_to_sheet(filas), 'Devoluciones');
+      XLSX.writeFile(wb, `EnCaja_Devoluciones_${hoyLocalIso()}.xlsx`);
+    }
+
     function obtenerPedidosFiltradosAdmin() {
       const desde = document.getElementById('adminFechaDesde').value;
       const hasta = document.getElementById('adminFechaHasta').value;
@@ -5215,6 +5619,7 @@
       const mod = document.getElementById('adminFiltroModalidad').value;
       const est = document.getElementById('filtroEstadoAdmin').value;
       const falt = document.getElementById('adminFiltroFaltantes').value;
+      const devFiltro = document.getElementById('adminFiltroDevoluciones')?.value || 'TODOS';
 
       return pedidosCache.filter(p => {
         if (suc !== 'TODAS' && normSucursal(p.sucursal) !== suc) return false;
@@ -5223,6 +5628,11 @@
           if (!pedidoEsEntregado(p)) return false;
         } else if (est !== 'TODOS' && p.estado_admin !== est) {
           return false;
+        }
+        if (devFiltro !== 'TODOS') {
+          const mDev = metricasPed(p);
+          if (devFiltro === 'CON_DEVOLUCIONES' && mDev.dev === 0) return false;
+          if (devFiltro === 'SIN_DEVOLUCIONES' && mDev.dev > 0) return false;
         }
         if (op && !String(p.operador || '').toLowerCase().includes(op)) return false;
         return true;
@@ -5239,6 +5649,8 @@
       document.getElementById('adminFiltroModalidad').value = 'TODOS';
       document.getElementById('filtroEstadoAdmin').value = 'TODOS';
       document.getElementById('adminFiltroFaltantes').value = 'TODOS';
+      const selDevF = document.getElementById('adminFiltroDevoluciones');
+      if (selDevF) selDevF.value = 'TODOS';
       renderAdmin();
     }
 
@@ -5285,6 +5697,7 @@
           const marg = subV > 0 ? ((subV - subC) / subV) * 100 : 0;
           filasDetalle.push({
             'Fecha / Hora': formatoFechaHora(p),
+            'ID Pedido': p.id,
             'Sucursal': normSucursal(p.sucursal),
             'Operador': p.operador || '-',
             'Modalidad': etiquetaModalidad(p.modalidad),
@@ -5298,12 +5711,15 @@
             'Pedida': num(it.cant),
             'Faltante': num(it.faltante),
             'Devolución': num(it.devolucion),
+            'Unid. Devueltas': devUnid,
+            'Monto Devuelto ($)': Number((devUnid * num(it.precio_unit)).toFixed(2)),
             'Sale (Unid.)': sale,
             'Neto (Unid.)': neto,
             'Costo Unit. ($)': Number(num(it.costo_iva).toFixed(2)),
             'Precio Unit. ($)': Number(num(it.precio_unit).toFixed(2)),
             'Subtotal Neto ($)': Number(subV.toFixed(2)),
-            'Margen (%)': Number(marg.toFixed(1))
+            'Margen (%)': Number(marg.toFixed(1)),
+            'Motivo Devolución': p.nota_devolucion || ''
           });
         });
       });
@@ -5338,9 +5754,32 @@
       const wsOps = XLSX.utils.json_to_sheet(filasOps);
       const wsResumen = XLSX.utils.json_to_sheet(filasResumen);
       const wsDetalle = XLSX.utils.json_to_sheet(filasDetalle);
+      const filasDev = construirFilasDevoluciones(lista).map(d => ({
+        'Fecha / Hora': d.fecha_hora,
+        'ID Pedido': d.pedido_id,
+        'Sucursal': d.sucursal,
+        'Modalidad': d.modalidad,
+        'Vehículo / Chofer': d.vehiculo,
+        'ENTIDAD': d.entidad,
+        'NOMBRE Cliente': d.nombre_cliente,
+        'Operador': d.operador,
+        'COD': d.cod,
+        'Artículo': d.nombre,
+        'Tipo': d.tipo,
+        'UXB': d.uxb,
+        'Sale (Unid.)': d.sale,
+        'Devolución': d.dev_cant,
+        'Unid. Devueltas': d.dev_unid,
+        'Precio Unit. ($)': Number(d.precio_unit.toFixed(2)),
+        'Monto Devuelto ($)': Number(d.dev_monto.toFixed(2)),
+        'Motivo Devolución': d.nota_devolucion,
+        'Registrado por': d.devolucion_por,
+        'Fecha Registro': d.devolucion_en ? fmtFechaHoraCorta(d.devolucion_en) : ''
+      }));
       XLSX.utils.book_append_sheet(wb, wsOps, 'Resumen_Operadores');
       XLSX.utils.book_append_sheet(wb, wsResumen, 'Resumen_Pedidos');
       XLSX.utils.book_append_sheet(wb, wsDetalle, 'Detalle_Items');
+      XLSX.utils.book_append_sheet(wb, XLSX.utils.json_to_sheet(filasDev), 'Devoluciones');
 
       const hoy = new Date().toISOString().slice(0, 10);
       XLSX.writeFile(wb, `EnCaja_Reparto_Pedidos_${hoy}.xlsx`);
@@ -5371,11 +5810,20 @@
       });
       const margProm = totV > 0 ? (totG / totV) * 100 : 0;
 
+      adminDevItemsCache = construirFilasDevoluciones(lista);
+      const pedsConDevCount = new Set(adminDevItemsCache.map(d => d.pedido_id)).size;
+
       document.getElementById('kpiAdminCant').textContent = lista.length;
       const elBruta = document.getElementById('kpiAdminVentaBruta');
       if (elBruta) elBruta.textContent = '$' + totB.toFixed(2);
       const elDev = document.getElementById('kpiAdminDevolucion');
       if (elDev) elDev.textContent = '$' + totD.toFixed(2);
+      const elDevSub = document.getElementById('kpiAdminDevSub');
+      if (elDevSub) {
+        elDevSub.textContent = adminDevItemsCache.length
+          ? `${adminDevItemsCache.length} ítem${adminDevItemsCache.length === 1 ? '' : 's'} · ${pedsConDevCount} ped. · Ver ↓`
+          : 'Sin devoluciones';
+      }
       document.getElementById('kpiAdminVenta').textContent = '$' + totV.toFixed(2);
       document.getElementById('kpiAdminGanancia').textContent = '$' + totG.toFixed(2);
       document.getElementById('kpiAdminMargen').textContent = margProm.toFixed(2) + '%';
@@ -5386,7 +5834,9 @@
         tbodyOps.innerHTML = opsArr.length ? opsArr.map(o => {
           const mg = o.neta > 0 ? (o.gan / o.neta) * 100 : 0;
           const colorMg = mg >= min ? '#15803d' : '#b91c1c';
-          const devHtml = o.dev > 0 ? `<span class="badge bad">$${fmtPesos(o.dev)}</span>` : '<span style="color:#a1a1aa;">$0.00</span>';
+          const devHtml = o.dev > 0
+            ? `<button type="button" class="dev-badge-btn bad-tone" data-op="${escHtml(o.op)}" onclick="filtrarDevolucionesPorOperador(this.dataset.op)" title="Ver devoluciones de ${escHtml(o.op)}">$${fmtPesos(o.dev)} ↗</button>`
+            : '<span style="color:#a1a1aa;">$0.00</span>';
           return `<tr>
             <td><strong>${escHtml(o.op)}</strong></td>
             <td class="mono">${o.cant}</td>
@@ -5399,6 +5849,24 @@
         }).join('') : '<tr><td colspan="7" style="text-align:center; color:#71717a;">Sin datos para los filtros seleccionados.</td></tr>';
       }
 
+      const selDevOp = document.getElementById('adminDevFiltroOp');
+      if (selDevOp) {
+        const valOpAct = selDevOp.value || 'TODOS';
+        const opsConDev = Array.from(new Set(adminDevItemsCache.map(d => d.operador))).sort((a, b) => a.localeCompare(b, 'es'));
+        selDevOp.innerHTML = '<option value="TODOS">Todos los operadores</option>' +
+          opsConDev.map(opName => `<option value="${escHtml(opName)}" ${opName === valOpAct ? 'selected' : ''}>${escHtml(opName)}</option>`).join('');
+      }
+      const boxDevAdmin = document.getElementById('boxResumenDevolucionesAdmin');
+      const devFiltroAct = document.getElementById('adminFiltroDevoluciones')?.value || 'TODOS';
+      if (boxDevAdmin) {
+        boxDevAdmin.style.display = (adminDevItemsCache.length > 0 || devFiltroAct === 'CON_DEVOLUCIONES') ? 'block' : 'none';
+      }
+      const bodyDevAdmin = document.getElementById('bodyAdminDevoluciones');
+      const btnToggleDev = document.getElementById('btnToggleAdminDev');
+      if (bodyDevAdmin) bodyDevAdmin.style.display = adminDevPanelExpandido ? 'block' : 'none';
+      if (btnToggleDev) btnToggleDev.textContent = adminDevPanelExpandido ? 'Ocultar' : 'Mostrar';
+      renderTablaDevolucionesAdmin();
+
       document.getElementById('tablaAdmin').innerHTML = lista.length ? lista.map(p => {
         const m = metricasPed(p);
         const mc = metricasConsolidadas(p);
@@ -5410,12 +5878,18 @@
         const margCell = mc.esGrupo
           ? `<span style="color:${colorMarg}">${m.marg.toFixed(2)}%</span><br/><span style="font-size:0.74rem; color:${colorComb}; font-weight:700;" title="Margen consolidado (Original + Agregados)">Comb: ${mc.marg.toFixed(2)}%</span>`
           : `<span style="color:${colorMarg}">${m.marg.toFixed(2)}%</span>`;
-        const devCell = m.dev > 0 ? `<span class="badge warn">${m.dev} ($${m.devMonto.toFixed(0)})</span>` : '<span style="color:#a1a1aa;">0</span>';
+        let devCell = '<span style="color:#a1a1aa;">0</span>';
+        if (m.dev > 0) {
+          const tipItems = construirItemsDevueltosDePedido(p)
+            .map(d => `• ${d.cod} ${d.nombre}: ${d.dev_cant} ${d.tipo} (-$${fmtPesos(d.dev_monto)})`)
+            .join('\n');
+          devCell = `<button type="button" class="dev-badge-btn" data-pid="${escHtml(p.id)}" onclick="abrirAdminDetalle(this.dataset.pid)" title="${escHtml(tipItems)}">${m.dev} ($${fmtPesos(m.devMonto)})</button>`;
+        }
         const armadoBadge = viajeEsConcretado(p.viaje_id)
           ? '<span class="badge ok">🚚 Entregado</span>'
           : (p.armado ? '<span class="badge ok">✅ Armado</span>' : '<span class="badge pend">⏳ Pend.</span>');
         return `<tr>
-          <td class="mono">${formatoFechaHora(p)}</td>
+          <td class="mono">${formatoFechaHora(p)}<span class="pedido-id-sub">${escHtml(p.id)}</span></td>
           <td>${badgeModalidad(p.modalidad)}</td>
           <td class="col-wrap">
             <span class="mono" style="color:var(--ec-text-muted);">${escHtml(p.entidad)}</span> · <strong>${escHtml(p.nombre_cliente)}</strong>
@@ -5446,7 +5920,8 @@
       const prefTit = p.pedido_padre_id ? `📎 AGREGADO (${p.id} de ${p.pedido_padre_id}) — ` : '';
       document.getElementById('tituloAdminDetalle').textContent = `${prefTit}Entidad ${p.entidad} — ${p.nombre_cliente} (${formatoFechaHora(p)})`;
       const notaEntTxt = p.nota_entrega ? ` | 📝 Entrega: ${p.nota_entrega}` : '';
-      document.getElementById('metaAdminDetalle').textContent = `📍 Dirección: ${p.direccion_cliente || '-'} | Sucursal: ${normSucursal(p.sucursal)} | Modalidad: ${etiquetaModalidad(p.modalidad)}${notaEntTxt} | Venta: $${m.venta.toFixed(2)} | Costo: $${m.costo.toFixed(2)} | Ganancia: $${m.gan.toFixed(2)} | Margen individual: ${m.marg.toFixed(2)}%`;
+      const devTxtAdm = m.dev > 0 ? ` | Bruta: $${fmtPesos(m.ventaBruta)} | Devoluciones: -$${fmtPesos(m.devMonto)} (${m.dev} ítem/s)` : '';
+      document.getElementById('metaAdminDetalle').textContent = `ID: ${p.id} | 📍 Dirección: ${p.direccion_cliente || '-'} | Sucursal: ${normSucursal(p.sucursal)} | Modalidad: ${etiquetaModalidad(p.modalidad)}${notaEntTxt}${devTxtAdm} | Venta Neta: $${fmtPesos(m.venta)} | Costo: $${fmtPesos(m.costo)} | Ganancia: $${fmtPesos(m.gan)} | Margen individual: ${m.marg.toFixed(2)}%`;
 
       const trazaEl = document.getElementById('trazaAdminDetalle');
       if (trazaEl) {
@@ -5484,6 +5959,24 @@
         }
       }
 
+      const boxDevAdm = document.getElementById('metaAdminDevoluciones');
+      if (boxDevAdm) {
+        const devItemsAdm = construirItemsDevueltosDePedido(p);
+        if (devItemsAdm.length) {
+          const regTxtAdm = p.devolucion_por
+            ? ` · Registró: ${escHtml(p.devolucion_por)}${p.devolucion_en ? ' (' + escHtml(fmtFechaHoraCorta(p.devolucion_en)) + ')' : ''}`
+            : '';
+          boxDevAdm.style.display = 'block';
+          boxDevAdm.innerHTML =
+            `<strong>↩️ Mercadería devuelta en este pedido (${devItemsAdm.length} ítem${devItemsAdm.length === 1 ? '' : 's'} · <span class="mono" style="color:var(--ec-bad);">-$${fmtPesos(m.devMonto)}</span>):</strong>${regTxtAdm}` +
+            (p.nota_devolucion ? `<br/><em>Motivo: ${escHtml(p.nota_devolucion)}</em>` : '') +
+            `<ul>${devItemsAdm.map(d => `<li><span class="mono"><strong>${escHtml(d.cod)}</strong></span> — ${escHtml(d.nombre)}: <strong class="mono">${d.dev_cant} ${escHtml(d.tipo)} (${d.dev_unid} u.)</strong> · <span class="mono" style="color:var(--ec-bad);">-$${fmtPesos(d.dev_monto)}</span>${d.topeado ? ` <span class="hint">(tope en ${d.sale} u.)</span>` : ''}</li>`).join('')}</ul>`;
+        } else {
+          boxDevAdm.style.display = 'none';
+          boxDevAdm.innerHTML = '';
+        }
+      }
+
       const esEntregado = pedidoEsEntregado(p);
       const avisoDevAdm = document.getElementById('avisoDevAdmin');
       if (avisoDevAdm) avisoDevAdm.style.display = esEntregado ? 'none' : 'block';
@@ -5504,10 +5997,14 @@
         const subV = neto * num(it.precio_unit);
         const subC = neto * num(it.costo_iva);
         const marg = subV > 0 ? ((subV - subC) / subV) * 100 : 0;
-        const devInputHtml = esEntregado
-          ? `<input type="number" min="0" value="${num(it.devolucion)}" style="width:54px;" onchange="editarItemNube(${it.id}, 'devolucion', this.value)" />`
-          : `<input type="number" min="0" value="${num(it.devolucion)}" style="width:54px; opacity:0.55; cursor:not-allowed;" disabled title="Solo se pueden cargar devoluciones cuando el pedido figura como Entregado" />`;
-        return `<tr>
+        const devRawAdm = num(it.devolucion);
+        const devMontoAdm = devUnid * num(it.precio_unit);
+        const devSubAdm = devRawAdm > 0 ? `<span class="dev-item-sub">${devUnid} u. · -$${fmtPesos(devMontoAdm)}</span>` : '';
+        const devInputHtml = (esEntregado
+          ? `<input type="number" min="0" value="${devRawAdm}" style="width:54px;" onchange="editarItemNube(${it.id}, 'devolucion', this.value)" />`
+          : `<input type="number" min="0" value="${devRawAdm}" style="width:54px; opacity:0.55; cursor:not-allowed;" disabled title="Solo se pueden cargar devoluciones cuando el pedido figura como Entregado" />`) + devSubAdm;
+        const trClsAdm = devRawAdm > 0 ? ' class="dev-row-hl"' : '';
+        return `<tr${trClsAdm}>
           <td class="mono">${escHtml(it.cod)}</td><td class="col-wrap">${escHtml(it.nombre)}</td><td>${escHtml(it.tipo)}</td><td class="mono">${it.uxb}</td><td class="mono">${it.cant}</td>
           <td><input type="number" min="0" value="${it.faltante}" style="width:54px;" onchange="editarItemNube(${it.id}, 'faltante', this.value)" /></td>
           <td>${devInputHtml}</td>
@@ -5698,10 +6195,13 @@
         const devInputHtml = esEntregado
           ? `<input type="number" min="0" value="${num(it.devolucion)}" style="width:56px;" onchange="editarItemNube(${it.id}, 'devolucion', this.value)" />`
           : `<input type="number" min="0" value="${num(it.devolucion)}" style="width:56px; opacity:0.55; cursor:not-allowed;" disabled title="Solo se pueden cargar devoluciones cuando el pedido figura como Entregado" />`;
-        return `<tr>
+        const devRawArm = num(it.devolucion);
+        const trClsArm = devRawArm > 0 ? ' class="dev-row-hl"' : '';
+        const devSubArm = devRawArm > 0 ? `<span class="dev-item-sub">${devUnid} u.</span>` : '';
+        return `<tr${trClsArm}>
           <td class="mono">${escHtml(it.cod)}</td><td class="col-wrap">${escHtml(it.nombre)}</td><td>${escHtml(it.tipo)}</td><td class="mono">${it.uxb}</td><td class="mono">${it.cant}</td>
           <td>${faltInputHtml}</td>
-          <td>${devInputHtml}</td>
+          <td>${devInputHtml}${devSubArm}</td>
           <td class="mono"><strong>${neto} unid.</strong></td>
         </tr>`;
       }).join('');
@@ -6280,6 +6780,12 @@
         : '<tr><td colspan="9" style="text-align:center; color:#71717a;">Todavía no hay repartos entregados con esos filtros.</td></tr>';
     }
 
+    function verPedidoEnAdminDesdeEntregados(pedidoId) {
+      if (rolActivo !== 'admin' || !pedidoId) return;
+      showTab('admin', document.getElementById('tabBtnAdmin'));
+      abrirAdminDetalle(pedidoId);
+    }
+
     function abrirConcretadoDetalle(viajeId) {
       const v = viajesCache.find(x => x.id === viajeId);
       if (!v) return;
@@ -6290,23 +6796,46 @@
 
       document.getElementById('boxConcDetalle').classList.add('show');
       document.getElementById('tituloConcDetalle').textContent = `Viaje ${v.vehiculo} (${v.fecha || ''}) — ENTREGADO`;
+      const pedsViajeDev = paradas.flatMap(par => par.grupo);
+      const itemsDevViaje = construirFilasDevoluciones(pedsViajeDev);
+      const totDevViaje = itemsDevViaje.reduce((acc, d) => acc + d.dev_monto, 0);
+      const devTxtViaje = itemsDevViaje.length ? ` | Devoluciones: ${itemsDevViaje.length} ítem/s (-$${fmtPesos(totDevViaje)})` : '';
       document.getElementById('metaConcDetalle').textContent =
-        `Chofer: ${v.chofer || '-'} | Zona: ${v.zona || '-'} | Paradas: ${paradas.length} | Unidades: ${totUnid} | Total entregado: $${fmtPesos(totVenta)}`;
+        `Chofer: ${v.chofer || '-'} | Zona: ${v.zona || '-'} | Paradas: ${paradas.length} | Unidades: ${totUnid} | Total entregado: $${fmtPesos(totVenta)}${devTxtViaje}`;
+
+      const boxConcDev = document.getElementById('metaConcDevoluciones');
+      if (boxConcDev) {
+        if (itemsDevViaje.length) {
+          boxConcDev.style.display = 'block';
+          boxConcDev.innerHTML =
+            `<strong>↩️ Devoluciones registradas en este viaje (${itemsDevViaje.length} ítem${itemsDevViaje.length === 1 ? '' : 's'} · -$${fmtPesos(totDevViaje)}):</strong>` +
+            `<ul>${itemsDevViaje.map(d => `<li><span class="mono"><strong>${escHtml(d.pedido_id)}</strong></span> (${escHtml(d.entidad)} ${escHtml(d.nombre_cliente)}) — <span class="mono">${escHtml(d.cod)}</span> ${escHtml(d.nombre)}: <strong class="mono">${d.dev_cant} ${escHtml(d.tipo)} (${d.dev_unid} u.)</strong> · -$${fmtPesos(d.dev_monto)}${d.nota_devolucion ? ` <em>(${escHtml(d.nota_devolucion)})</em>` : ''}</li>`).join('')}</ul>`;
+        } else {
+          boxConcDev.style.display = 'none';
+          boxConcDev.innerHTML = '';
+        }
+      }
 
       const btnReabrir = document.getElementById('btnConcReabrir');
       if (btnReabrir) btnReabrir.style.display = rolActivo === 'admin' ? 'inline-block' : 'none';
 
       document.getElementById('tablaConcDetalle').innerHTML = paradas.length ? paradas.map((par, i) => {
         const idsTxt = par.grupo.map(g => g.pedido_padre_id ? `📎 ${g.id}` : g.id).join(', ');
+        const parDevItems = construirFilasDevoluciones(par.grupo);
+        const parDevMonto = parDevItems.reduce((acc, d) => acc + d.dev_monto, 0);
+        const devParBadge = parDevItems.length
+          ? `<br/><span class="badge warn" style="margin-top:2px;">↩️ ${parDevItems.length} dev. (-$${fmtPesos(parDevMonto)})</span>`
+          : '';
         const btnsImp = par.grupo.map(g =>
-          `<button type="button" class="btn-outline" style="padding:3px 7px; font-size:0.74rem;" onclick="imprimirPedido('${escHtml(g.id)}')">🖨️ ${g.pedido_padre_id ? 'Agreg.' : 'Pedido'}</button>`
+          `<button type="button" class="btn-outline" style="padding:3px 7px; font-size:0.74rem;" onclick="imprimirPedido('${escHtml(g.id)}')">🖨️ ${g.pedido_padre_id ? 'Agreg.' : 'Pedido'}</button>` +
+          (rolActivo === 'admin' ? ` <button type="button" class="btn-primary" style="padding:3px 7px; font-size:0.74rem;" data-pid="${escHtml(g.id)}" onclick="verPedidoEnAdminDesdeEntregados(this.dataset.pid)">👁️</button>` : '')
         ).join(' ');
-        return `<tr>
+        return `<tr${parDevItems.length ? ' class="dev-row-hl"' : ''}>
           <td class="mono">${i + 1}</td>
           <td class="mono">${escHtml(par.entidad)}</td>
           <td>${escHtml(par.nombre_cliente)}</td>
           <td>${escHtml(par.direccion_cliente)}</td>
-          <td class="mono" style="font-size:0.76rem;">${escHtml(idsTxt)}</td>
+          <td class="mono" style="font-size:0.76rem;">${escHtml(idsTxt)}${devParBadge}</td>
           <td class="mono">${par.unidTotal}</td>
           <td class="mono">$${fmtPesos(par.venta)}</td>
           <td>${btnsImp}</td>
