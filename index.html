@@ -2196,12 +2196,12 @@
       const mapaNodos = new Map();
 
       for (const linea of lineas) {
-        if (/ARBOL DE ESTRUCTURA|Página:\s*\d+|Server maxi|Familia\s*:\s*Depto:/i.test(linea)) continue;
+        if (/ARBOL DE ESTRUCTURA|P[aá]gina:\s*\d+|Server maxi|Depto\s*:/i.test(linea)) continue;
         let m;
-        if ((m = linea.match(/Familia\s*:\s*(\d+)\s*(.*)$/)) && !/^\s*Familia\s{2,}:/.test(linea)) {
+        if ((m = linea.match(/^\s*Familia\s*:\s*(\d+)\s*(.*)$/i))) {
           fam = { cod: Number(m[1]), nombre: (m[2] || '').trim() || `FAMILIA ${m[1]}` };
           depto = null; sec = null;
-        } else if ((m = linea.match(/Departamento\s*:\s*(\d+)\s*(.*)$/)) && fam) {
+        } else if ((m = linea.match(/^\s*Departamento\s*:\s*(\d+)\s*(.*)$/i)) && fam) {
           depto = { cod: Number(m[1]), nombre: (m[2] || '').trim() || `DEPTO ${m[1]}` };
           sec = null;
           const nodoD = {
@@ -2211,7 +2211,7 @@
             grupo_cod: 0, grupo_nombre: ''
           };
           mapaNodos.set(`${nodoD.familia_cod}|${nodoD.depto_cod}|0|0`, nodoD);
-        } else if ((m = linea.match(/Secci[oó]n\s*:\s*(\d+)\s*(.*)$/i)) && fam && depto) {
+        } else if ((m = linea.match(/^\s*Secci.{1,2}n\s*:\s*(\d+)\s*(.*)$/i)) && fam && depto) {
           sec = { cod: Number(m[1]), nombre: (m[2] || '').trim() };
           const nodo = {
             familia_cod: fam.cod, familia_nombre: fam.nombre,
@@ -2220,7 +2220,7 @@
             grupo_cod: 0, grupo_nombre: ''
           };
           mapaNodos.set(`${nodo.familia_cod}|${nodo.depto_cod}|${nodo.seccion_cod}|0`, nodo);
-        } else if ((m = linea.match(/Grupo\s*:\s*(\d+)\s*(.*)$/)) && fam && depto) {
+        } else if ((m = linea.match(/^\s*Grupo\s*:\s*(\d+)\s*(.*)$/i)) && fam && depto) {
           const nodo = {
             familia_cod: fam.cod, familia_nombre: fam.nombre,
             depto_cod: depto.cod, depto_nombre: depto.nombre,
@@ -2276,7 +2276,7 @@
       msgEl.textContent = 'Leyendo arbol.txt...';
       const buf = await file.arrayBuffer();
       let txt = new TextDecoder('utf-8').decode(buf);
-      if (!txt.includes('Sección') && !txt.includes('Familia')) {
+      if (txt.includes('\uFFFD') || !txt.includes('Sección')) {
         txt = new TextDecoder('iso-8859-1').decode(buf);
       }
       const nodos = parsearArbolTxt(txt);
