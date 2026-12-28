@@ -232,6 +232,54 @@
       margin: 10px 0 4px;
       font-size: 0.83rem;
     }
+    .cli-geo-box {
+      background: var(--ec-subtle);
+      border: 1px solid var(--ec-border);
+      border-left: 4px solid var(--ec-salon);
+      border-radius: 8px;
+      padding: 12px;
+      margin: 12px 0;
+    }
+    .cli-resumen-strip {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 10px;
+      background: var(--ec-ok-bg);
+      border: 1px solid var(--ec-ok-border);
+      border-left: 4px solid var(--ec-green-dark);
+      border-radius: 8px;
+      padding: 9px 12px;
+      margin: 8px 0 12px;
+      font-size: 0.8rem;
+      color: var(--ec-bg-dark);
+    }
+    .cli-wa-link {
+      color: var(--ec-green-dark);
+      text-decoration: none;
+      font-weight: 700;
+      font-size: 0.72rem;
+      margin-left: 4px;
+    }
+    .cli-wa-link:hover { text-decoration: underline; }
+    .cli-sync-box {
+      background: var(--ec-warn-bg);
+      border: 1px solid var(--ec-warn-border);
+      border-left: 4px solid var(--ec-warn);
+      border-radius: 8px;
+      padding: 9px 12px;
+      margin: 10px 0;
+      font-size: 0.81rem;
+      color: var(--ec-warn);
+    }
+    .cli-sync-box label {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      color: var(--ec-bg-dark);
+      font-weight: 500;
+      margin: 0;
+      cursor: pointer;
+    }
 
     /* BARRA DE CARGA EN VIVO */
     .load-bar {
@@ -1448,6 +1496,7 @@
       <div class="subtabs">
         <button id="subtabAdminPedidos" type="button" class="subtab active" onclick="cambiarSubtabAdmin('pedidos')">📊 Pedidos y Rentabilidad</button>
         <button id="subtabAdminPrecios" type="button" class="subtab" onclick="cambiarSubtabAdmin('precios')">💲 Administración de Precios y Árbol</button>
+        <button id="subtabAdminClientes" type="button" class="subtab" onclick="cambiarSubtabAdmin('clientes')">👥 Ficha de Clientes</button>
       </div>
 
       <div id="adminSubPedidos">
@@ -1647,6 +1696,156 @@
             </thead>
             <tbody id="tablaAdminPreciosGestion"></tbody>
           </table>
+        </div>
+      </div>
+
+      <!-- SUBPESTAÑA ADMIN: FICHA DE CLIENTES -->
+      <div id="adminSubClientes" style="display:none;">
+        <div class="filter-bar">
+          <div class="filter-grid">
+            <div style="grid-column: span 2;">
+              <label>Buscar cliente (ENTIDAD, nombre, dirección, localidad o teléfono)</label>
+              <input id="cliFichaQ" type="text" placeholder="Ej: 199656, perez quilmes, av lacaze..." oninput="renderFichaClientes()" />
+            </div>
+            <div>
+              <label>Localidad</label>
+              <select id="cliFichaFiltroLoc" onchange="renderFichaClientes()">
+                <option value="TODAS">Todas</option>
+              </select>
+            </div>
+            <div>
+              <label>Ubicación (Mapa)</label>
+              <select id="cliFichaFiltroGeo" onchange="renderFichaClientes()">
+                <option value="TODOS">Todos</option>
+                <option value="CON_GEO">📍 Con coordenadas</option>
+                <option value="SIN_GEO">⚠️ Sin coordenadas</option>
+              </select>
+            </div>
+            <div>
+              <label>Teléfono</label>
+              <select id="cliFichaFiltroTel" onchange="renderFichaClientes()">
+                <option value="TODOS">Todos</option>
+                <option value="CON_TEL">Con teléfono</option>
+                <option value="SIN_TEL">Sin teléfono</option>
+              </select>
+            </div>
+            <div style="display:flex; gap:8px; flex-wrap:wrap; grid-column: span 2; align-items:center;">
+              <button type="button" class="btn-success" onclick="abrirFichaCliente(null)">+ Nuevo cliente</button>
+              <button type="button" class="btn-dark" onclick="exportarClientesExcel()" title="Exportar clientes filtrados a Excel">📊 Excel</button>
+              <button type="button" class="btn-outline" onclick="recargarClientesYFicha()" title="Actualizar desde Supabase">🔄</button>
+              <button type="button" class="btn-secondary" onclick="limpiarFiltrosFichaClientes()">Limpiar</button>
+              <span id="cliFichaCountBadge" class="badge pend">0 cli.</span>
+            </div>
+          </div>
+        </div>
+
+        <div class="kpis-bar">
+          <div class="kpi-card"><span>Total clientes</span><strong id="kpiCliTotal">0</strong></div>
+          <div class="kpi-card kpi-positivo"><span>Con ubicación (Mapa)</span><strong id="kpiCliConGeo">0</strong></div>
+          <div class="kpi-card kpi-alerta"><span>Sin ubicación (Mapa)</span><strong id="kpiCliSinGeo">0</strong></div>
+          <div class="kpi-card"><span>Sin teléfono</span><strong id="kpiCliSinTel">0</strong></div>
+        </div>
+
+        <div class="table-wrap">
+          <table>
+            <thead>
+              <tr>
+                <th>ENTIDAD</th>
+                <th>NOMBRE</th>
+                <th>DIRECCIÓN / LOCALIDAD</th>
+                <th>TELÉFONO</th>
+                <th>MAPA</th>
+                <th>PEDIDOS</th>
+                <th>ACCIÓN</th>
+              </tr>
+            </thead>
+            <tbody id="tablaFichaClientes"></tbody>
+          </table>
+        </div>
+      </div>
+
+      <!-- MODAL: EDITAR / CREAR FICHA DE CLIENTE -->
+      <div id="boxFichaCliente" class="box-panel" onclick="if(event.target===this) cerrarDetallesPopup()">
+        <div class="box-panel-card" style="max-width:760px;">
+          <div style="display:flex; justify-content:space-between; flex-wrap:wrap; gap:8px; align-items:center; margin-bottom:6px;">
+            <div>
+              <h3 id="tituloFichaCliente" style="margin:0;">Ficha de Cliente</h3>
+              <span id="subtituloFichaCliente" class="hint" style="display:block; margin-top:2px;"></span>
+            </div>
+            <div style="display:flex; gap:8px; flex-wrap:wrap;">
+              <button id="btnCliEliminar" type="button" class="btn-danger" style="display:none;" onclick="eliminarFichaCliente()">🗑️ Eliminar</button>
+              <button type="button" class="btn-secondary" onclick="cerrarDetallesPopup()">✕ Cerrar</button>
+            </div>
+          </div>
+
+          <div id="fcResumenPedidos" class="cli-resumen-strip" style="display:none;"></div>
+
+          <div class="grid" style="margin-top:10px;">
+            <div>
+              <label for="fcEntidad">ENTIDAD (N° Cliente) *</label>
+              <input id="fcEntidad" class="mono" type="text" placeholder="Ej: 199656" />
+            </div>
+            <div style="grid-column: span 2;">
+              <label for="fcNombre">NOMBRE / RAZÓN SOCIAL *</label>
+              <input id="fcNombre" type="text" placeholder="Ej: Autoservicio San Martín" />
+            </div>
+            <div style="grid-column: span 2;">
+              <label for="fcDireccion">DIRECCIÓN</label>
+              <input id="fcDireccion" type="text" placeholder="Ej: Av. Lacaze 1234" />
+            </div>
+            <div>
+              <label for="fcLocalidad">LOCALIDAD</label>
+              <input id="fcLocalidad" type="text" list="datalistLocalidadesCli" placeholder="Ej: Claypole" />
+              <datalist id="datalistLocalidadesCli"></datalist>
+            </div>
+            <div>
+              <label for="fcTelefono">TELÉFONO / WHATSAPP</label>
+              <input id="fcTelefono" class="mono" type="text" placeholder="Ej: 1155551234" />
+            </div>
+            <div id="wrapFcZona" style="display:none;">
+              <label for="fcZona">ZONA</label>
+              <input id="fcZona" type="text" placeholder="Ej: Zona Sur / Quilmes" />
+            </div>
+          </div>
+
+          <div class="cli-geo-box">
+            <strong style="display:block; font-size:0.84rem; margin-bottom:8px; color:var(--ec-bg-dark);">📍 Ubicación para Ruteo y Mapa</strong>
+            <div class="grid" style="margin-bottom:8px;">
+              <div>
+                <label for="fcLat">Latitud</label>
+                <input id="fcLat" class="mono" type="number" step="any" placeholder="-34.7891" />
+              </div>
+              <div>
+                <label for="fcLng">Longitud</label>
+                <input id="fcLng" class="mono" type="number" step="any" placeholder="-58.3389" />
+              </div>
+              <div style="grid-column: span 2;">
+                <label for="fcPasteGeo">Pegar link de Google Maps o "lat, lng" (autocompleta arriba)</label>
+                <input id="fcPasteGeo" type="text" placeholder="Ej: -34.7891, -58.3389 o URL de Google Maps" oninput="parsearGeoPegadaCliente(this.value)" onchange="parsearGeoPegadaCliente(this.value)" />
+              </div>
+            </div>
+            <div style="display:flex; gap:8px; flex-wrap:wrap;">
+              <button id="btnFcBuscarGeo" type="button" class="btn-dark" style="padding:7px 11px; font-size:0.8rem;" onclick="buscarGeoFichaCliente()">📍 Buscar por dirección</button>
+              <button id="btnFcVerMaps" type="button" class="btn-outline" style="padding:7px 11px; font-size:0.8rem;" onclick="verClienteEnGoogleMaps()">🗺️ Ver en Google Maps</button>
+              <button type="button" class="btn-secondary" style="padding:7px 11px; font-size:0.8rem;" onclick="limpiarGeoFichaCliente()">Limpiar coord.</button>
+            </div>
+            <div id="fcMsgGeo" class="hint" style="margin-top:6px;"></div>
+          </div>
+
+          <div id="wrapFcSyncPedidos" class="cli-sync-box" style="display:none;">
+            <label>
+              <input id="fcSyncPedidos" type="checkbox" />
+              <span>Actualizar también <strong>nombre</strong> y <strong>dirección</strong> en los pedidos <strong>no entregados</strong> de este cliente</span>
+            </label>
+            <span id="fcSyncPedidosHint" class="hint" style="display:block; margin-top:4px; color:var(--ec-warn);"></span>
+          </div>
+
+          <div id="fcMsgGuardar" class="hint" style="margin-top:8px;"></div>
+
+          <div style="display:flex; justify-content:flex-end; gap:8px; flex-wrap:wrap; margin-top:14px;">
+            <button type="button" class="btn-secondary" onclick="cerrarDetallesPopup()">Cancelar</button>
+            <button id="btnFcGuardar" type="button" class="btn-success" onclick="guardarFichaCliente()">💾 Guardar ficha</button>
+          </div>
         </div>
       </div>
 
@@ -1962,6 +2161,7 @@
       <p class="hint">Columnas esperadas: <code>ENTIDAD</code>, <code>NOMBRE</code>, <code>DIRECCIÓN</code>, <code>LOCALIDAD</code>, <code>TELEFONO</code>.</p>
       <input type="file" accept=".xlsx,.xls,.csv,.txt" onchange="subirClientesNube(event)" style="width:auto; max-width:100%;" />
       <div id="msgClientesNube" class="hint"></div>
+      <button type="button" class="btn-outline" style="margin-top:8px;" onclick="irAFichaClientesDesdeMaestros()">👥 Ver / editar fichas individuales de clientes</button>
 
       <hr class="sep-hr" />
 
@@ -2092,6 +2292,9 @@
     let usuarioActivo = null;
     let sucursalActiva = 'CLAYPOLE';
     let sucursalesMap = new Map();
+    let clientesTieneZona = false;
+    let clienteEditandoEntidad = null;
+    let subtabAdminActiva = 'pedidos';
     let cargandoMaestros = false;
     let timerOcultarBarra = null;
     let timerAutoRefresh = null;
@@ -2546,14 +2749,563 @@
     }
 
     function cambiarSubtabAdmin(sub) {
+      subtabAdminActiva = sub;
       const esPed = sub === 'pedidos';
+      const esPre = sub === 'precios';
+      const esCli = sub === 'clientes';
       const elPed = document.getElementById('adminSubPedidos');
       const elPre = document.getElementById('adminSubPrecios');
+      const elCli = document.getElementById('adminSubClientes');
       if (elPed) elPed.style.display = esPed ? 'block' : 'none';
-      if (elPre) elPre.style.display = esPed ? 'none' : 'block';
+      if (elPre) elPre.style.display = esPre ? 'block' : 'none';
+      if (elCli) elCli.style.display = esCli ? 'block' : 'none';
       document.getElementById('subtabAdminPedidos')?.classList.toggle('active', esPed);
-      document.getElementById('subtabAdminPrecios')?.classList.toggle('active', !esPed);
-      if (!esPed) renderAdminPreciosGestion();
+      document.getElementById('subtabAdminPrecios')?.classList.toggle('active', esPre);
+      document.getElementById('subtabAdminClientes')?.classList.toggle('active', esCli);
+      if (esPre) renderAdminPreciosGestion();
+      if (esCli) renderFichaClientes();
+    }
+
+    function irAFichaClientesDesdeMaestros() {
+      if (rolActivo !== 'admin') return;
+      showTab('admin', document.getElementById('tabBtnAdmin'));
+      cambiarSubtabAdmin('clientes');
+    }
+
+    // ==================== FICHA DE CLIENTES (ADMIN) ====================
+    function formatearLinkWhatsappCli(telRaw) {
+      const digits = String(telRaw || '').replace(/\D+/g, '');
+      if (digits.length < 8) return '';
+      if (digits.startsWith('549')) return `https://wa.me/${digits}`;
+      if (digits.startsWith('54')) return `https://wa.me/${digits}`;
+      if (digits.startsWith('0')) return `https://wa.me/549${digits.slice(1)}`;
+      return `https://wa.me/549${digits}`;
+    }
+
+    function poblarSelectoresClientes() {
+      const locsSet = new Set();
+      clientesMap.forEach(c => {
+        const loc = String(c.localidad || '').trim();
+        if (loc) locsSet.add(loc.toUpperCase());
+      });
+      const locs = Array.from(locsSet).sort((a, b) => a.localeCompare(b, 'es'));
+      const sel = document.getElementById('cliFichaFiltroLoc');
+      if (sel) {
+        const act = sel.value || 'TODAS';
+        sel.innerHTML = '<option value="TODAS">Todas</option>' +
+          locs.map(l => `<option value="${escHtml(l)}" ${l === act ? 'selected' : ''}>${escHtml(l)}</option>`).join('');
+      }
+      const dl = document.getElementById('datalistLocalidadesCli');
+      if (dl) {
+        dl.innerHTML = locs.map(l => `<option value="${escHtml(l)}"></option>`).join('');
+      }
+    }
+
+    function limpiarFiltrosFichaClientes() {
+      const qEl = document.getElementById('cliFichaQ');
+      if (qEl) qEl.value = '';
+      const lEl = document.getElementById('cliFichaFiltroLoc');
+      if (lEl) lEl.value = 'TODAS';
+      const gEl = document.getElementById('cliFichaFiltroGeo');
+      if (gEl) gEl.value = 'TODOS';
+      const tEl = document.getElementById('cliFichaFiltroTel');
+      if (tEl) tEl.value = 'TODOS';
+      renderFichaClientes();
+    }
+
+    function obtenerClientesFiltradosFicha() {
+      const qNorm = normTextoBusqueda(document.getElementById('cliFichaQ')?.value || '');
+      const tokens = qNorm ? qNorm.split(' ').filter(Boolean) : [];
+      const locFiltro = document.getElementById('cliFichaFiltroLoc')?.value || 'TODAS';
+      const geoFiltro = document.getElementById('cliFichaFiltroGeo')?.value || 'TODOS';
+      const telFiltro = document.getElementById('cliFichaFiltroTel')?.value || 'TODOS';
+
+      const arr = Array.from(clientesMap.values()).filter(c => {
+        const locUpper = String(c.localidad || '').trim().toUpperCase();
+        if (locFiltro !== 'TODAS' && locUpper !== locFiltro) return false;
+        const tieneGeo = num(c.lat) !== 0 && num(c.lng) !== 0;
+        if (geoFiltro === 'CON_GEO' && !tieneGeo) return false;
+        if (geoFiltro === 'SIN_GEO' && tieneGeo) return false;
+        const tieneTel = Boolean(String(c.telefono || '').trim());
+        if (telFiltro === 'CON_TEL' && !tieneTel) return false;
+        if (telFiltro === 'SIN_TEL' && tieneTel) return false;
+
+        if (!tokens.length) return true;
+        const hay = normTextoBusqueda([c.entidad, c.nombre, c.direccion, c.localidad, c.telefono, c.zona || ''].join(' '));
+        return tokens.every(t => hay.includes(t));
+      });
+
+      arr.sort((a, b) => {
+        if (qNorm) {
+          const ae = normTextoBusqueda(a.entidad) === qNorm ? 0 : (normTextoBusqueda(a.nombre).startsWith(qNorm) ? 1 : 2);
+          const be = normTextoBusqueda(b.entidad) === qNorm ? 0 : (normTextoBusqueda(b.nombre).startsWith(qNorm) ? 1 : 2);
+          if (ae !== be) return ae - be;
+        }
+        return String(a.entidad || '').localeCompare(String(b.entidad || ''), 'es', { numeric: true });
+      });
+      return arr;
+    }
+
+    function construirConteoPedidosPorEntidad() {
+      const map = new Map();
+      pedidosCache.forEach(p => {
+        const ent = normCod(p.entidad);
+        if (!ent || ent === '-') return;
+        if (!map.has(ent)) map.set(ent, { total: 0, entregados: 0, activos: 0, montoNeto: 0 });
+        const st = map.get(ent);
+        st.total++;
+        if (pedidoEsEntregado(p)) {
+          st.entregados++;
+        } else if (p.estado_admin !== 'RECHAZADO') {
+          st.activos++;
+        }
+        if (p.estado_admin !== 'RECHAZADO') {
+          st.montoNeto += metricasPed(p).venta;
+        }
+      });
+      return map;
+    }
+
+    function renderFichaClientes() {
+      const tbody = document.getElementById('tablaFichaClientes');
+      const countEl = document.getElementById('cliFichaCountBadge');
+      if (!tbody || rolActivo !== 'admin') return;
+
+      const todos = Array.from(clientesMap.values());
+      const conGeo = todos.filter(c => num(c.lat) !== 0 && num(c.lng) !== 0).length;
+      const sinGeo = todos.length - conGeo;
+      const sinTel = todos.filter(c => !String(c.telefono || '').trim()).length;
+
+      const elTot = document.getElementById('kpiCliTotal');
+      if (elTot) elTot.textContent = todos.length.toLocaleString('es-AR');
+      const elConG = document.getElementById('kpiCliConGeo');
+      if (elConG) elConG.textContent = conGeo.toLocaleString('es-AR');
+      const elSinG = document.getElementById('kpiCliSinGeo');
+      if (elSinG) elSinG.textContent = sinGeo.toLocaleString('es-AR');
+      const elSinT = document.getElementById('kpiCliSinTel');
+      if (elSinT) elSinT.textContent = sinTel.toLocaleString('es-AR');
+
+      if (cargandoMaestros && !todos.length) {
+        tbody.innerHTML = '<tr><td colspan="7" style="text-align:center; color:#b45309;">⏳ Cargando clientes desde Supabase...</td></tr>';
+        if (countEl) countEl.textContent = '...';
+        return;
+      }
+
+      const filtrados = obtenerClientesFiltradosFicha();
+      if (countEl) countEl.textContent = `${filtrados.length.toLocaleString('es-AR')} cli.`;
+
+      const limite = 120;
+      const mostrados = filtrados.slice(0, limite);
+      if (!mostrados.length) {
+        tbody.innerHTML = '<tr><td colspan="7" style="text-align:center; color:#71717a;">No hay clientes que coincidan con esos filtros.</td></tr>';
+        return;
+      }
+
+      const pedidosPorEnt = construirConteoPedidosPorEntidad();
+
+      tbody.innerHTML = mostrados.map(c => {
+        const ent = normCod(c.entidad);
+        const dirTxt = [c.direccion, c.localidad].filter(Boolean).join(' - ') || '—';
+        const tel = String(c.telefono || '').trim();
+        const waUrl = tel ? formatearLinkWhatsappCli(tel) : '';
+        const telHtml = tel
+          ? `<span class="mono">${escHtml(tel)}</span>${waUrl ? `<a class="cli-wa-link" href="${waUrl}" target="_blank" rel="noopener" title="Abrir WhatsApp">WA ↗</a>` : ''}`
+          : '<span style="color:#a1a1aa;">—</span>';
+        const tieneGeo = num(c.lat) !== 0 && num(c.lng) !== 0;
+        const mapaHtml = tieneGeo
+          ? `<a href="https://www.google.com/maps?q=${num(c.lat)},${num(c.lng)}" target="_blank" rel="noopener" class="badge ok" style="text-decoration:none;" title="${num(c.lat).toFixed(5)}, ${num(c.lng).toFixed(5)}">📍 OK</a>`
+          : '<span class="badge warn">⚠️ Falta</span>';
+        const zonaBadge = c.zona ? `<br/><span class="badge pend" style="margin-top:2px;">${escHtml(c.zona)}</span>` : '';
+        const stPed = pedidosPorEnt.get(ent);
+        const pedHtml = stPed
+          ? `<span class="mono">${stPed.total}</span>${stPed.activos > 0 ? ` <span class="badge salon" title="Pedidos activos / no entregados">${stPed.activos} act.</span>` : ''}`
+          : '<span style="color:#a1a1aa;">0</span>';
+
+        return `<tr>
+          <td class="mono"><strong>${escHtml(ent)}</strong></td>
+          <td class="col-wrap"><strong>${escHtml(c.nombre || '')}</strong>${zonaBadge}</td>
+          <td class="col-wrap">${escHtml(dirTxt)}</td>
+          <td>${telHtml}</td>
+          <td>${mapaHtml}</td>
+          <td>${pedHtml}</td>
+          <td><button type="button" class="btn-primary" style="padding:4px 9px; font-size:0.75rem;" data-entidad="${escHtml(ent)}" onclick="abrirFichaCliente(this.dataset.entidad)">✏️ Editar</button></td>
+        </tr>`;
+      }).join('') + (filtrados.length > limite
+        ? `<tr><td colspan="7" style="text-align:center; color:#71717a;">Mostrando ${limite} de ${filtrados.length.toLocaleString('es-AR')} clientes. Refiná la búsqueda o filtrá por localidad para ver más.</td></tr>`
+        : '');
+    }
+
+    async function recargarClientesYFicha() {
+      if (rolActivo !== 'admin') return;
+      mostrarBarraCarga('loading', '⏳ Actualizando clientes desde Supabase...');
+      try {
+        await cargarMaestrosNube();
+        mostrarBarraCarga('done', `✅ Clientes actualizados: ${clientesMap.size.toLocaleString('es-AR')}.`, 3500);
+      } catch (e) {
+        mostrarBarraCarga('error', '⚠️ Error actualizando clientes.');
+      }
+    }
+
+    function abrirFichaCliente(entidadRaw) {
+      if (rolActivo !== 'admin') return;
+      const esNuevo = !entidadRaw;
+      const ent = esNuevo ? '' : normCod(entidadRaw);
+      const cli = esNuevo ? null : clientesMap.get(ent);
+      if (!esNuevo && !cli) {
+        alert('No se encontró el cliente en memoria. Tocá 🔄 para actualizar.');
+        return;
+      }
+
+      clienteEditandoEntidad = esNuevo ? null : ent;
+
+      const tit = document.getElementById('tituloFichaCliente');
+      const sub = document.getElementById('subtituloFichaCliente');
+      const btnDel = document.getElementById('btnCliEliminar');
+      const resStrip = document.getElementById('fcResumenPedidos');
+      const inpEnt = document.getElementById('fcEntidad');
+      const inpNom = document.getElementById('fcNombre');
+      const inpDir = document.getElementById('fcDireccion');
+      const inpLoc = document.getElementById('fcLocalidad');
+      const inpTel = document.getElementById('fcTelefono');
+      const wrapZona = document.getElementById('wrapFcZona');
+      const inpZona = document.getElementById('fcZona');
+      const inpLat = document.getElementById('fcLat');
+      const inpLng = document.getElementById('fcLng');
+      const inpPaste = document.getElementById('fcPasteGeo');
+      const msgGeo = document.getElementById('fcMsgGeo');
+      const msgG = document.getElementById('fcMsgGuardar');
+      const wrapSync = document.getElementById('wrapFcSyncPedidos');
+      const chkSync = document.getElementById('fcSyncPedidos');
+      const hintSync = document.getElementById('fcSyncPedidosHint');
+
+      if (inpPaste) inpPaste.value = '';
+      if (msgGeo) { msgGeo.className = 'hint'; msgGeo.textContent = ''; }
+      if (msgG) { msgG.className = 'hint'; msgG.textContent = ''; }
+      if (wrapZona) wrapZona.style.display = clientesTieneZona ? '' : 'none';
+
+      if (esNuevo) {
+        tit.textContent = 'Nuevo Cliente';
+        sub.textContent = 'Se agregará a la tabla clientes en Supabase.';
+        btnDel.style.display = 'none';
+        resStrip.style.display = 'none';
+        inpEnt.value = '';
+        inpEnt.readOnly = false;
+        inpNom.value = '';
+        inpDir.value = '';
+        inpLoc.value = '';
+        inpTel.value = '';
+        if (inpZona) inpZona.value = '';
+        inpLat.value = '';
+        inpLng.value = '';
+        wrapSync.style.display = 'none';
+        chkSync.checked = false;
+      } else {
+        tit.textContent = `Ficha Cliente — Entidad ${ent}`;
+        sub.textContent = cli.nombre || '';
+        btnDel.style.display = 'inline-block';
+        inpEnt.value = ent;
+        inpEnt.readOnly = true;
+        inpNom.value = cli.nombre || '';
+        inpDir.value = cli.direccion || '';
+        inpLoc.value = cli.localidad || '';
+        inpTel.value = cli.telefono || '';
+        if (inpZona) inpZona.value = cli.zona || '';
+        inpLat.value = (cli.lat !== null && cli.lat !== undefined && num(cli.lat) !== 0) ? cli.lat : '';
+        inpLng.value = (cli.lng !== null && cli.lng !== undefined && num(cli.lng) !== 0) ? cli.lng : '';
+
+        const pedsCli = pedidosCache.filter(p => normCod(p.entidad) === ent);
+        const noEntregados = pedsCli.filter(p => !pedidoEsEntregado(p));
+        const entregados = pedsCli.filter(p => pedidoEsEntregado(p));
+        const montoNeto = pedsCli.filter(p => p.estado_admin !== 'RECHAZADO').reduce((acc, p) => acc + metricasPed(p).venta, 0);
+
+        resStrip.style.display = 'flex';
+        resStrip.innerHTML = `
+          <span><strong>Pedidos totales:</strong> <span class="mono">${pedsCli.length}</span></span>
+          <span><strong>Sin entregar:</strong> <span class="mono">${noEntregados.length}</span></span>
+          <span><strong>Entregados:</strong> <span class="mono">${entregados.length}</span></span>
+          <span><strong>Total vendido (no rech.):</strong> <span class="mono">$${fmtPesos(montoNeto)}</span></span>
+        `;
+
+        if (noEntregados.length > 0) {
+          wrapSync.style.display = 'block';
+          chkSync.checked = false;
+          hintSync.textContent = `Hay ${noEntregados.length} pedido(s) sin entregar vinculado(s) a la entidad ${ent}. Los pedidos ya entregados no se modifican.`;
+        } else {
+          wrapSync.style.display = 'none';
+          chkSync.checked = false;
+        }
+      }
+
+      document.getElementById('boxFichaCliente').classList.add('show');
+      setTimeout(() => (esNuevo ? inpEnt : inpNom).focus(), 50);
+    }
+
+    function parsearGeoPegadaCliente(raw) {
+      const txt = String(raw || '').trim();
+      const msgGeo = document.getElementById('fcMsgGeo');
+      if (!txt) return;
+
+      let m = txt.match(/!3d(-?\d+\.\d+)!4d(-?\d+\.\d+)/)
+           || txt.match(/@(-?\d+\.\d+),(-?\d+\.\d+)/)
+           || txt.match(/[?&](?:q|ll|destination)=(-?\d+\.\d+),(-?\d+\.\d+)/)
+           || txt.match(/^(-?\d+\.\d+)\s*[,;\s]\s*(-?\d+\.\d+)$/);
+
+      if (!m) {
+        if (msgGeo) {
+          msgGeo.className = 'hint err-txt';
+          msgGeo.textContent = 'No se reconocieron coordenadas. Pegá algo como "-34.7891, -58.3389" o un link de Google Maps.';
+        }
+        return;
+      }
+      const lat = Number(m[1]);
+      const lng = Number(m[2]);
+      if (lat < -90 || lat > 90 || lng < -180 || lng > 180) {
+        if (msgGeo) {
+          msgGeo.className = 'hint err-txt';
+          msgGeo.textContent = 'Coordenadas fuera de rango válido.';
+        }
+        return;
+      }
+      document.getElementById('fcLat').value = lat;
+      document.getElementById('fcLng').value = lng;
+      if (msgGeo) {
+        msgGeo.className = 'hint ok-txt';
+        msgGeo.textContent = `Coordenadas detectadas ✓ (${lat.toFixed(6)}, ${lng.toFixed(6)})`;
+      }
+    }
+
+    async function buscarGeoFichaCliente() {
+      const dirRaw = String(document.getElementById('fcDireccion')?.value || '').trim();
+      const locRaw = String(document.getElementById('fcLocalidad')?.value || '').trim();
+      const msgGeo = document.getElementById('fcMsgGeo');
+      const btn = document.getElementById('btnFcBuscarGeo');
+      if (!dirRaw && !locRaw) {
+        msgGeo.className = 'hint err-txt';
+        msgGeo.textContent = 'Completá primero Dirección o Localidad para buscar en el mapa.';
+        return;
+      }
+      btn.disabled = true;
+      msgGeo.className = 'hint';
+      msgGeo.textContent = '⏳ Buscando coordenadas en OpenStreetMap...';
+      try {
+        const { dir, loc } = limpiarDireccionParaGeo(dirRaw, locRaw);
+        let coord = null;
+        let esAprox = false;
+        if (dir && loc) coord = await consultarNominatim(`${dir}, ${loc}, Buenos Aires, Argentina`);
+        if (!coord && dir) {
+          await new Promise(r => setTimeout(r, 1100));
+          coord = await consultarNominatim(`${dir}, ${loc ? loc + ', ' : ''}Argentina`);
+        }
+        if (!coord && loc) {
+          await new Promise(r => setTimeout(r, 1100));
+          coord = await consultarNominatim(`${loc}, Buenos Aires, Argentina`);
+          if (coord) esAprox = true;
+        }
+        if (coord) {
+          document.getElementById('fcLat').value = coord.lat;
+          document.getElementById('fcLng').value = coord.lng;
+          msgGeo.className = 'hint ok-txt';
+          msgGeo.textContent = esAprox
+            ? `⚠️ Coordenadas aproximadas por localidad (${coord.lat.toFixed(5)}, ${coord.lng.toFixed(5)}). Tocá "Guardar ficha" para confirmar.`
+            : `✅ Coordenadas encontradas (${coord.lat.toFixed(5)}, ${coord.lng.toFixed(5)}). Tocá "Guardar ficha" para confirmar.`;
+        } else {
+          msgGeo.className = 'hint err-txt';
+          msgGeo.textContent = 'No se encontraron coordenadas. Podés pegar el link o lat, lng desde Google Maps.';
+        }
+      } catch (e) {
+        msgGeo.className = 'hint err-txt';
+        msgGeo.textContent = 'Error de red buscando coordenadas.';
+      } finally {
+        btn.disabled = false;
+      }
+    }
+
+    function verClienteEnGoogleMaps() {
+      const latRaw = String(document.getElementById('fcLat')?.value || '').trim();
+      const lngRaw = String(document.getElementById('fcLng')?.value || '').trim();
+      if (latRaw && lngRaw && num(latRaw) !== 0 && num(lngRaw) !== 0) {
+        window.open(`https://www.google.com/maps?q=${num(latRaw)},${num(lngRaw)}`, '_blank', 'noopener');
+        return;
+      }
+      const dir = String(document.getElementById('fcDireccion')?.value || '').trim();
+      const loc = String(document.getElementById('fcLocalidad')?.value || '').trim();
+      const q = [dir, loc, 'Buenos Aires, Argentina'].filter(Boolean).join(', ');
+      if (!q) return alert('Cargá coordenadas o dirección para abrir en Google Maps.');
+      window.open(`https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(q)}`, '_blank', 'noopener');
+    }
+
+    function limpiarGeoFichaCliente() {
+      document.getElementById('fcLat').value = '';
+      document.getElementById('fcLng').value = '';
+      document.getElementById('fcPasteGeo').value = '';
+      const msgGeo = document.getElementById('fcMsgGeo');
+      if (msgGeo) { msgGeo.className = 'hint'; msgGeo.textContent = 'Coordenadas limpiadas (recordá guardar la ficha).'; }
+    }
+
+    async function guardarFichaCliente() {
+      if (rolActivo !== 'admin') return;
+      const esNuevo = clienteEditandoEntidad === null;
+      const entidad = normCod(document.getElementById('fcEntidad').value);
+      const nombre = String(document.getElementById('fcNombre').value || '').trim();
+      const direccion = String(document.getElementById('fcDireccion').value || '').trim();
+      const localidad = String(document.getElementById('fcLocalidad').value || '').trim();
+      const telefono = String(document.getElementById('fcTelefono').value || '').trim();
+      const zona = String(document.getElementById('fcZona')?.value || '').trim();
+      const latRaw = String(document.getElementById('fcLat').value || '').trim();
+      const lngRaw = String(document.getElementById('fcLng').value || '').trim();
+      const syncPeds = !esNuevo && !!document.getElementById('fcSyncPedidos')?.checked;
+      const msgG = document.getElementById('fcMsgGuardar');
+      const btn = document.getElementById('btnFcGuardar');
+
+      if (!entidad || !nombre) {
+        msgG.className = 'hint err-txt';
+        msgG.textContent = 'Completá ENTIDAD y NOMBRE.';
+        return;
+      }
+
+      if ((latRaw && !lngRaw) || (!latRaw && lngRaw)) {
+        msgG.className = 'hint err-txt';
+        msgG.textContent = 'Completá tanto Latitud como Longitud, o dejá ambas vacías.';
+        return;
+      }
+
+      let lat = null, lng = null;
+      if (latRaw && lngRaw) {
+        lat = Number(latRaw);
+        lng = Number(lngRaw);
+        if (!Number.isFinite(lat) || !Number.isFinite(lng) || lat < -90 || lat > 90 || lng < -180 || lng > 180) {
+          msgG.className = 'hint err-txt';
+          msgG.textContent = 'Las coordenadas no son válidas.';
+          return;
+        }
+      }
+
+      if (esNuevo && clientesMap.has(entidad)) {
+        if (confirm(`Ya existe un cliente con ENTIDAD ${entidad} (${clientesMap.get(entidad).nombre}).\n¿Querés abrir su ficha para editarlo?`)) {
+          abrirFichaCliente(entidad);
+        }
+        return;
+      }
+
+      const payload = { nombre, direccion, localidad, telefono, lat, lng };
+      if (clientesTieneZona) payload.zona = zona;
+
+      btn.disabled = true;
+      msgG.className = 'hint';
+      msgG.textContent = 'Guardando ficha en Supabase...';
+
+      let error = null;
+      if (esNuevo) {
+        const res = await db.from('clientes').insert({ entidad, ...payload });
+        error = res.error;
+      } else {
+        const res = await db.from('clientes').update(payload).eq('entidad', entidad);
+        error = res.error;
+      }
+
+      if (error) {
+        btn.disabled = false;
+        msgG.className = 'hint err-txt';
+        msgG.textContent = 'Error guardando en Supabase: ' + error.message;
+        return;
+      }
+
+      const previo = clientesMap.get(entidad) || {};
+      clientesMap.set(entidad, { ...previo, entidad, ...payload });
+
+      let cantSync = 0;
+      if (syncPeds) {
+        const dirComp = [direccion, localidad].filter(Boolean).join(' - ') || '-';
+        const idsNoEntr = pedidosCache
+          .filter(p => normCod(p.entidad) === entidad && !pedidoEsEntregado(p))
+          .map(p => p.id);
+        if (idsNoEntr.length) {
+          const { error: eSync } = await db
+            .from('pedidos')
+            .update({ nombre_cliente: nombre, direccion_cliente: dirComp })
+            .in('id', idsNoEntr);
+          if (eSync) {
+            btn.disabled = false;
+            msgG.className = 'hint err-txt';
+            msgG.textContent = 'Cliente guardado, pero hubo error actualizando pedidos: ' + eSync.message;
+            poblarSelectoresClientes();
+            renderFichaClientes();
+            return;
+          }
+          pedidosCache.forEach(p => {
+            if (idsNoEntr.includes(p.id)) {
+              p.nombre_cliente = nombre;
+              p.direccion_cliente = dirComp;
+            }
+          });
+          cantSync = idsNoEntr.length;
+        }
+      }
+
+      btn.disabled = false;
+      poblarSelectoresClientes();
+      renderFichaClientes();
+      buscarCliente();
+      renderMisPedidos();
+      renderAdmin();
+      renderArmador();
+      renderRuteo();
+      renderConcretados();
+
+      cerrarDetallesPopup();
+      mostrarBarraCarga(
+        'done',
+        `✅ Ficha de ${entidad} — ${nombre} ${esNuevo ? 'creada' : 'actualizada'}${cantSync ? ` (+${cantSync} pedido/s sin entregar actualizado/s)` : ''}.`,
+        4500
+      );
+    }
+
+    async function eliminarFichaCliente() {
+      if (rolActivo !== 'admin' || !clienteEditandoEntidad) return;
+      const ent = clienteEditandoEntidad;
+      const cli = clientesMap.get(ent);
+      const pedsCli = pedidosCache.filter(p => normCod(p.entidad) === ent);
+      const aviso = pedsCli.length
+        ? `⚠️ ATENCIÓN: este cliente tiene ${pedsCli.length} pedido(s) registrado(s) en el historial.\nLos pedidos seguirán guardados, pero se borrará su ficha maestra.\n\n¿Eliminar igual a "${ent} — ${cli?.nombre || ''}"?`
+        : `¿Seguro que querés eliminar definitivamente al cliente "${ent} — ${cli?.nombre || ''}"?`;
+      if (!confirm(aviso)) return;
+
+      const { error } = await db.from('clientes').delete().eq('entidad', ent);
+      if (error) return alert('Error eliminando cliente: ' + error.message);
+
+      clientesMap.delete(ent);
+      clienteEditandoEntidad = null;
+      poblarSelectoresClientes();
+      renderFichaClientes();
+      buscarCliente();
+      cerrarDetallesPopup();
+      mostrarBarraCarga('done', `🗑️ Cliente ${ent} eliminado de la base.`, 4000);
+    }
+
+    function exportarClientesExcel() {
+      if (rolActivo !== 'admin') return;
+      const lista = obtenerClientesFiltradosFicha();
+      if (!lista.length) return alert('No hay clientes filtrados para exportar.');
+      const pedidosPorEnt = construirConteoPedidosPorEntidad();
+      const filas = lista.map(c => {
+        const ent = normCod(c.entidad);
+        const st = pedidosPorEnt.get(ent);
+        const obj = {
+          'ENTIDAD': ent,
+          'NOMBRE': c.nombre || '',
+          'DIRECCIÓN': c.direccion || '',
+          'LOCALIDAD': c.localidad || '',
+          'TELEFONO': c.telefono || ''
+        };
+        if (clientesTieneZona) obj['ZONA'] = c.zona || '';
+        obj['LAT'] = num(c.lat) !== 0 ? num(c.lat) : '';
+        obj['LNG'] = num(c.lng) !== 0 ? num(c.lng) : '';
+        obj['PEDIDOS'] = st ? st.total : 0;
+        return obj;
+      });
+      const wb = XLSX.utils.book_new();
+      XLSX.utils.book_append_sheet(wb, XLSX.utils.json_to_sheet(filas), 'Clientes');
+      XLSX.writeFile(wb, `EnCaja_Clientes_${hoyLocalIso()}.xlsx`);
     }
 
     function obtenerArticulosFiltradosAdminGestion() {
@@ -3198,6 +3950,7 @@
       adminIdActual = null;
       armadorIdActual = null;
       concViajeIdActual = null;
+      clienteEditandoEntidad = null;
       pedidosCache = [];
       viajesCache = [];
       borradorVehiculos = {};
@@ -3223,7 +3976,10 @@
       document.getElementById(id).classList.add('active');
       if (btn) btn.classList.add('active');
       if (id === 'admin' || id === 'armador' || id === 'misPedidos') cargarPedidosDesdeNube();
-      if (id === 'admin') renderAdminPreciosGestion();
+      if (id === 'admin') {
+        if (subtabAdminActiva === 'precios') renderAdminPreciosGestion();
+        else if (subtabAdminActiva === 'clientes') renderFichaClientes();
+      }
       if (id === 'ruteo') {
         recargarRuteo();
         setTimeout(() => {
@@ -3338,6 +4094,7 @@
         traerTodosLosRegistros('articulos', 'cod', true)
       ]);
 
+      clientesTieneZona = cliData.some(c => Object.prototype.hasOwnProperty.call(c, 'zona'));
       clientesMap = new Map(cliData.map(c => [normCod(c.entidad), c]));
       articulosMap = new Map();
       const mapaUnicoArt = new Map();
@@ -3404,10 +4161,12 @@
       cargandoMaestros = false;
 
       poblarSelectoresArbol();
+      poblarSelectoresClientes();
       filtrarSelectorArticulo();
       buscarCliente();
       renderAdminPreciosEditables();
       renderAdminPreciosGestion();
+      renderFichaClientes();
       renderConsultaPrecios();
       renderRuteo();
     }
@@ -3750,6 +4509,8 @@
       const { error } = await db.from('clientes').upsert(cli);
       if (error) return alert('Error guardando cliente: ' + error.message);
       clientesMap.set(entidad, cli);
+      poblarSelectoresClientes();
+      if (subtabAdminActiva === 'clientes') renderFichaClientes();
       document.getElementById('cliEntidad').value = entidad;
       buscarCliente();
       toggleNuevoCliente(false);
@@ -4255,6 +5016,7 @@
       actualizarSelectorAgregado();
       renderMisPedidos();
       renderAdmin();
+      if (subtabAdminActiva === 'clientes') renderFichaClientes();
       renderArmador();
       renderRuteo();
       renderConcretados();
