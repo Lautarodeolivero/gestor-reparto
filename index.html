@@ -200,6 +200,39 @@
       border-bottom: 3px solid var(--ec-green);
     }
 
+    .subtabs {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 8px;
+      margin-bottom: 14px;
+      padding-bottom: 10px;
+      border-bottom: 1px solid var(--ec-border);
+    }
+    .subtab {
+      padding: 8px 14px;
+      border-radius: 7px;
+      border: 1px solid var(--ec-border-strong);
+      background: var(--ec-subtle);
+      color: var(--ec-text-muted);
+      font-family: var(--font-heading);
+      font-weight: 700;
+      font-size: 0.82rem;
+    }
+    .subtab.active {
+      background: var(--ec-bg-dark);
+      color: var(--ec-green);
+      border-color: var(--ec-bg-dark);
+    }
+    .preview-box {
+      background: var(--ec-subtle);
+      border: 1px solid var(--ec-border-strong);
+      border-left: 4px solid var(--ec-salon);
+      border-radius: 8px;
+      padding: 12px 14px;
+      margin: 10px 0 4px;
+      font-size: 0.83rem;
+    }
+
     /* BARRA DE CARGA EN VIVO */
     .load-bar {
       display: none;
@@ -1213,8 +1246,8 @@
 
       <div class="grid" style="grid-template-columns: repeat(auto-fit, minmax(140px, 1fr)); align-items:end;">
         <div style="grid-column: span 2;">
-          <label>Artículo (COD o Nombre)</label>
-          <input id="artCodigo" type="text" placeholder="Escaneá barra/EAN, escribí COD (ej: 16378) o nombre..." oninput="alBuscarArticulo()" />
+          <label>Artículo (COD, barra o palabras en cualquier orden)</label>
+          <input id="artCodigo" type="text" placeholder="Ej: arroz mon, 16378 o barra/EAN..." oninput="alBuscarArticulo()" />
           <select id="artSelector" style="margin-top:6px;" onchange="seleccionarDesdeCombo()">
             <option value="">— Elegir artículo —</option>
           </select>
@@ -1355,14 +1388,20 @@
       <div class="filter-bar">
         <div class="filter-grid">
           <div style="grid-column: span 2;">
-            <label>Buscar artículo (COD o Nombre)</label>
-            <input id="consultaFiltroTexto" type="text" placeholder="Ej: 16378 o Gaseosa..." oninput="renderConsultaPrecios()" />
+            <label>Buscar artículo (palabras, COD o barra)</label>
+            <input id="consultaFiltroTexto" type="text" placeholder="Ej: arroz mon, 16378 o barra..." oninput="renderConsultaPrecios()" />
           </div>
           <div>
             <label>Lista a consultar</label>
             <select id="consultaModalidad" onchange="renderConsultaPrecios()">
               <option value="REPARTO">🚚 Reparto (+5%)</option>
               <option value="SALON">🏪 Salón (sin recargo)</option>
+            </select>
+          </div>
+          <div>
+            <label>Familia</label>
+            <select id="consultaFiltroFamilia" onchange="renderConsultaPrecios()">
+              <option value="TODAS">Todas</option>
             </select>
           </div>
           <div>
@@ -1389,6 +1428,7 @@
             <tr>
               <th>COD</th>
               <th>NOMBRE</th>
+              <th>Árbol</th>
               <th>UXB</th>
               <th id="thConsultaCosto" style="display:none;">Costo c/IVA</th>
               <th id="thConsultaLista">Precio Lista (Reparto)</th>
@@ -1405,6 +1445,12 @@
 
     <!-- 2. ADMINISTRADOR -->
     <div id="admin" class="panel">
+      <div class="subtabs">
+        <button id="subtabAdminPedidos" type="button" class="subtab active" onclick="cambiarSubtabAdmin('pedidos')">📊 Pedidos y Rentabilidad</button>
+        <button id="subtabAdminPrecios" type="button" class="subtab" onclick="cambiarSubtabAdmin('precios')">💲 Administración de Precios y Árbol</button>
+      </div>
+
+      <div id="adminSubPedidos">
       <div class="filter-bar">
         <div class="filter-grid">
           <div>
@@ -1506,6 +1552,102 @@
           </thead>
           <tbody id="tablaAdmin"></tbody>
         </table>
+      </div>
+      </div>
+
+      <!-- SUBPESTAÑA ADMIN: PRECIOS Y ÁRBOL -->
+      <div id="adminSubPrecios" style="display:none;">
+        <div class="filter-bar">
+          <h3 style="margin-bottom:8px;">🌲 Árbol de Estructura (arbol.txt) + Asignación Exacta (salida-xarticul.txt)</h3>
+          <div class="grid" style="align-items:end; margin-bottom:8px;">
+            <div>
+              <label>1) Importar <code>arbol.txt</code> (guarda en <code>estructura_arbol</code>)</label>
+              <input type="file" accept=".txt,.log" onchange="subirArbolTxtNube(event)" />
+            </div>
+            <div>
+              <label>2) Importar <code>salida-xarticul.txt</code> (asigna FAM/DTO/SEC/GRU exactos por COD)</label>
+              <input type="file" accept=".txt,.log" onchange="subirXarticulEstructuraNube(event)" />
+            </div>
+            <div style="display:flex; gap:8px; flex-wrap:wrap; grid-column: span 2;">
+              <button type="button" class="btn-dark" onclick="clasificarArticulosInteligente(false)">🧠 Clasificar pendientes por descripción</button>
+              <button type="button" class="btn-outline" onclick="clasificarArticulosInteligente(true)">⚡ Reclasificar todo (vista previa)</button>
+              <button type="button" class="btn-success" onclick="guardarClasificacionEnNube()">💾 Guardar árbol en Supabase</button>
+            </div>
+          </div>
+          <div id="msgArbolNube" class="hint">Árbol cargado en memoria: 0 nodos.</div>
+        </div>
+
+        <div class="filter-bar">
+          <h3 style="margin-bottom:8px;">💲 Administración y Cambio Masivo de Precios (con Vista Previa)</h3>
+          <div class="filter-grid">
+            <div style="grid-column: span 2;">
+              <label>Buscar artículo (palabras, COD o barra)</label>
+              <input id="admPrecioQ" type="text" placeholder="Ej: arroz mon, 16378 o barra..." oninput="renderAdminPreciosGestion()" />
+            </div>
+            <div>
+              <label>Familia</label>
+              <select id="admFiltroFamilia" onchange="onCambioFiltroArbolAdmin('familia')"><option value="TODAS">Todas</option></select>
+            </div>
+            <div>
+              <label>Departamento</label>
+              <select id="admFiltroDepto" onchange="onCambioFiltroArbolAdmin('depto')"><option value="TODAS">Todos</option></select>
+            </div>
+            <div>
+              <label>Sección</label>
+              <select id="admFiltroSeccion" onchange="renderAdminPreciosGestion()"><option value="TODAS">Todas</option></select>
+            </div>
+            <div>
+              <label>Origen Árbol</label>
+              <select id="admFiltroOrigenArbol" onchange="renderAdminPreciosGestion()">
+                <option value="TODOS">Todos</option>
+                <option value="ERP">ERP (Exacto)</option>
+                <option value="MANUAL">MANUAL</option>
+                <option value="REGLA">REGLA</option>
+                <option value="HERENCIA">HERENCIA</option>
+                <option value="PENDIENTE">PENDIENTE</option>
+              </select>
+            </div>
+            <div>
+              <label>Tipo de ajuste</label>
+              <select id="admAjusteTipo">
+                <option value="PCT">% Porcentaje</option>
+                <option value="MONTO">$ Monto fijo</option>
+              </select>
+            </div>
+            <div>
+              <label>Valor ajuste</label>
+              <input id="admAjusteValor" type="number" step="0.1" placeholder="Ej: 8 o -5" />
+            </div>
+            <div style="display:flex; gap:8px; flex-wrap:wrap; grid-column: span 2; align-items:center;">
+              <button type="button" class="btn-dark" onclick="previsualizarCambioMasivo()">👁️ Vista previa</button>
+              <button id="btnAplicarMasivo" type="button" class="btn-success" disabled onclick="aplicarCambioMasivoConfirmado()">✅ Aplicar lote</button>
+              <span id="admPreciosCountBadge" class="badge pend">0 art.</span>
+            </div>
+          </div>
+          <div id="boxPreviewMasivo" class="preview-box" style="display:none;"></div>
+        </div>
+
+        <div class="table-wrap">
+          <table>
+            <thead>
+              <tr>
+                <th>COD</th>
+                <th>NOMBRE</th>
+                <th>Costo c/IVA</th>
+                <th>Precio Lista</th>
+                <th>Precio 2</th>
+                <th>Precio 3</th>
+                <th>Mg %</th>
+                <th>Familia</th>
+                <th>Departamento</th>
+                <th>Sección</th>
+                <th>Origen</th>
+                <th>Guardar</th>
+              </tr>
+            </thead>
+            <tbody id="tablaAdminPreciosGestion"></tbody>
+          </table>
+        </div>
       </div>
 
       <div id="boxAdminDetalle" class="box-panel" onclick="if(event.target===this) cerrarDetallesPopup()">
@@ -1835,8 +1977,8 @@
       <div class="filter-bar">
         <div class="filter-grid">
           <div style="grid-column: span 2;">
-            <label>Buscar artículo (COD o Nombre)</label>
-            <input id="adminArtPrecioFiltro" type="text" placeholder="Ej: 16378 o Gaseosa..." oninput="renderAdminPreciosEditables()" />
+            <label>Buscar artículo (palabras, COD o barra)</label>
+            <input id="adminArtPrecioFiltro" type="text" placeholder="Ej: arroz mon, 16378 o barra..." oninput="renderAdminPreciosEditables()" />
           </div>
           <div>
             <label>Mostrar</label>
@@ -1933,6 +2075,9 @@
     let articulosMap = new Map();
     let articulosLista = [];
     let barrasMap = new Map(); // codigo_barras -> [cod1, cod2, ...]
+    let arbolNodos = [];
+    let arbolLookupMap = new Map();
+    let previewMasivoCambios = [];
     let pedidoItems = [];
     let pedidosCache = [];
     let viajesCache = [];
@@ -1956,6 +2101,634 @@
 
     function normCod(v) {
       return String(v ?? '').trim();
+    }
+
+    // ==================== BÚSQUEDA FLEXIBLE POR TOKENS ====================
+    function normTextoBusqueda(v) {
+      return String(v || '')
+        .normalize('NFD')
+        .replace(/[\u0300-\u036f]/g, '')
+        .toLowerCase()
+        .replace(/[.,\/#!$%\^&\*;:{}=\-_`~()]/g, ' ')
+        .replace(/\s+/g, ' ')
+        .trim();
+    }
+
+    function coincideArticuloBusqueda(art, qRaw, setBarra = null) {
+      const qNorm = normTextoBusqueda(qRaw);
+      if (!qNorm) return true;
+      const tokens = qNorm.split(' ').filter(Boolean);
+      const codNorm = normTextoBusqueda(art.cod);
+      const nombreNorm = normTextoBusqueda(art.nombre);
+      const arbolNorm = normTextoBusqueda(`${art.familia_nombre || ''} ${art.depto_nombre || ''} ${art.seccion_nombre || ''}`);
+      const enBarra = !!(setBarra && (setBarra.has(String(art.cod)) || setBarra.has(codNorm)));
+      if (enBarra) return true;
+      const haystack = `${codNorm} ${nombreNorm} ${arbolNorm}`;
+      return tokens.every(t => haystack.includes(t));
+    }
+
+    function puntajeRelevanciaArticulo(art, qRaw, setBarra = null) {
+      const qNorm = normTextoBusqueda(qRaw);
+      if (!qNorm) return 99;
+      const codNorm = normTextoBusqueda(art.cod);
+      const codSinCeros = codNorm.replace(/^0+/, '');
+      const qSinCeros = qNorm.replace(/^0+/, '');
+      const nombreNorm = normTextoBusqueda(art.nombre);
+      const tokens = qNorm.split(' ').filter(Boolean);
+
+      if (codNorm === qNorm || (qSinCeros && codSinCeros === qSinCeros)) return -3;
+      if (setBarra && setBarra.has(String(art.cod))) return -2;
+      if (codNorm.startsWith(qNorm)) return -1;
+      if (nombreNorm.startsWith(qNorm)) return 0;
+      if (nombreNorm.includes(qNorm)) return 1;
+      if (tokens.length > 0 && tokens.every(t => nombreNorm.includes(t))) return 2;
+      return 3;
+    }
+
+    function filtrarYOrdenarArticulos(qRaw, baseLista = articulosLista) {
+      const qTrim = normCod(qRaw);
+      if (!qTrim) return baseLista.slice();
+      const codsBarra = barrasMap.get(qTrim) || barrasMap.get(qTrim.replace(/^0+/, '')) || [];
+      const setBarra = new Set(codsBarra.map(String));
+      return baseLista
+        .filter(a => coincideArticuloBusqueda(a, qTrim, setBarra))
+        .sort((a, b) => {
+          const pa = puntajeRelevanciaArticulo(a, qTrim, setBarra);
+          const pb = puntajeRelevanciaArticulo(b, qTrim, setBarra);
+          if (pa !== pb) return pa - pb;
+          return String(a.cod || '').localeCompare(String(b.cod || ''), 'es', { numeric: true });
+        });
+    }
+
+    // ==================== ÁRBOL MAXIOFERTAS + XARTICUL + CLASIFICADOR ====================
+    function reconstruirArbolLookup() {
+      arbolLookupMap = new Map();
+      arbolNodos.forEach(n => {
+        const fc = Number(n.familia_cod) || 0;
+        const dc = Number(n.depto_cod) || 0;
+        const sc = Number(n.seccion_cod) || 0;
+        const gc = Number(n.grupo_cod) || 0;
+        arbolLookupMap.set(`${fc}|${dc}|${sc}|${gc}`, n);
+        if (gc === 0 && !arbolLookupMap.has(`${fc}|${dc}|${sc}|0`)) {
+          arbolLookupMap.set(`${fc}|${dc}|${sc}|0`, n);
+        }
+        if (sc === 0 && gc === 0 && !arbolLookupMap.has(`${fc}|${dc}|0|0`)) {
+          arbolLookupMap.set(`${fc}|${dc}|0|0`, n);
+        }
+      });
+    }
+
+    function buscarNodoArbolPorCodigos(fc, dc, sc, gc) {
+      return arbolLookupMap.get(`${fc}|${dc}|${sc}|${gc}`)
+        || arbolLookupMap.get(`${fc}|${dc}|${sc}|0`)
+        || arbolLookupMap.get(`${fc}|${dc}|0|0`)
+        || arbolNodos.find(n => Number(n.familia_cod) === fc && Number(n.depto_cod) === dc)
+        || arbolNodos.find(n => Number(n.familia_cod) === fc)
+        || null;
+    }
+
+    function parsearArbolTxt(rawTxt) {
+      const limpio = String(rawTxt || '')
+        .replace(/\x1b\[[0-9;]*[a-zA-Z]/g, '')
+        .replace(/\[[0-9;]*[a-zA-Z]/g, '');
+      const lineas = limpio.split(/\r?\n/);
+      let fam = null, depto = null, sec = null;
+      const mapaNodos = new Map();
+
+      for (const linea of lineas) {
+        if (/ARBOL DE ESTRUCTURA|Página:\s*\d+|Server maxi|Familia\s*:\s*Depto:/i.test(linea)) continue;
+        let m;
+        if ((m = linea.match(/Familia\s*:\s*(\d+)\s*(.*)$/)) && !/^\s*Familia\s{2,}:/.test(linea)) {
+          fam = { cod: Number(m[1]), nombre: (m[2] || '').trim() || `FAMILIA ${m[1]}` };
+          depto = null; sec = null;
+        } else if ((m = linea.match(/Departamento\s*:\s*(\d+)\s*(.*)$/)) && fam) {
+          depto = { cod: Number(m[1]), nombre: (m[2] || '').trim() || `DEPTO ${m[1]}` };
+          sec = null;
+          const nodoD = {
+            familia_cod: fam.cod, familia_nombre: fam.nombre,
+            depto_cod: depto.cod, depto_nombre: depto.nombre,
+            seccion_cod: 0, seccion_nombre: '',
+            grupo_cod: 0, grupo_nombre: ''
+          };
+          mapaNodos.set(`${nodoD.familia_cod}|${nodoD.depto_cod}|0|0`, nodoD);
+        } else if ((m = linea.match(/Secci[oó]n\s*:\s*(\d+)\s*(.*)$/i)) && fam && depto) {
+          sec = { cod: Number(m[1]), nombre: (m[2] || '').trim() };
+          const nodo = {
+            familia_cod: fam.cod, familia_nombre: fam.nombre,
+            depto_cod: depto.cod, depto_nombre: depto.nombre,
+            seccion_cod: sec.cod, seccion_nombre: sec.nombre,
+            grupo_cod: 0, grupo_nombre: ''
+          };
+          mapaNodos.set(`${nodo.familia_cod}|${nodo.depto_cod}|${nodo.seccion_cod}|0`, nodo);
+        } else if ((m = linea.match(/Grupo\s*:\s*(\d+)\s*(.*)$/)) && fam && depto) {
+          const nodo = {
+            familia_cod: fam.cod, familia_nombre: fam.nombre,
+            depto_cod: depto.cod, depto_nombre: depto.nombre,
+            seccion_cod: sec ? sec.cod : 0, seccion_nombre: sec ? sec.nombre : '',
+            grupo_cod: Number(m[1]), grupo_nombre: (m[2] || '').trim()
+          };
+          mapaNodos.set(`${nodo.familia_cod}|${nodo.depto_cod}|${nodo.seccion_cod}|${nodo.grupo_cod}`, nodo);
+        }
+      }
+      return Array.from(mapaNodos.values());
+    }
+
+    function parsearXarticulEstructuraTxt(rawTxt) {
+      const limpio = String(rawTxt || '')
+        .replace(/\x1b\[[0-9;]*[a-zA-Z]/g, '')
+        .replace(/\[[0-9;]*[a-zA-Z]/g, '');
+      const lineas = limpio.split(/\r?\n/);
+      let spans = [[0, 11], [12, 52], [53, 58], [59, 62], [63, 66], [67, 70], [71, 74]];
+      for (let i = 0; i < Math.min(30, lineas.length); i++) {
+        if (lineas[i].startsWith('---')) {
+          const found = [];
+          const reDash = /-+/g;
+          let m;
+          while ((m = reDash.exec(lineas[i])) !== null) {
+            found.push([m.index, m.index + m[0].length]);
+          }
+          if (found.length >= 7) spans = found;
+          break;
+        }
+      }
+
+      const mapa = new Map();
+      for (const linea of lineas) {
+        if (linea.length < 70 || !/^\s*\d+\s{2}/.test(linea)) continue;
+        const cod = linea.slice(spans[0][0], spans[0][1]).trim();
+        if (!/^\d+$/.test(cod)) continue;
+        const fam_cod = Number(linea.slice(spans[3][0], spans[3][1]).trim()) || 0;
+        const dto_cod = Number(linea.slice(spans[4][0], spans[4][1]).trim()) || 0;
+        const sec_cod = Number(linea.slice(spans[5][0], spans[5][1]).trim()) || 0;
+        const gru_cod = Number(linea.slice(spans[6][0], spans[6][1]).trim()) || 0;
+        mapa.set(cod, { fam_cod, dto_cod, sec_cod, gru_cod });
+        const sinCeros = cod.replace(/^0+/, '');
+        if (sinCeros && !mapa.has(sinCeros)) mapa.set(sinCeros, { fam_cod, dto_cod, sec_cod, gru_cod });
+      }
+      return mapa;
+    }
+
+    async function subirArbolTxtNube(ev) {
+      const file = ev.target.files[0];
+      if (!file) return;
+      const msgEl = document.getElementById('msgArbolNube');
+      msgEl.className = 'hint';
+      msgEl.textContent = 'Leyendo arbol.txt...';
+      const buf = await file.arrayBuffer();
+      let txt = new TextDecoder('utf-8').decode(buf);
+      if (!txt.includes('Sección') && !txt.includes('Familia')) {
+        txt = new TextDecoder('iso-8859-1').decode(buf);
+      }
+      const nodos = parsearArbolTxt(txt);
+      if (!nodos.length) {
+        msgEl.className = 'hint err-txt';
+        msgEl.textContent = 'No se detectaron nodos en arbol.txt.';
+        return;
+      }
+      arbolNodos = nodos;
+      reconstruirArbolLookup();
+      poblarSelectoresArbol();
+
+      for (let i = 0; i < nodos.length; i += 500) {
+        msgEl.textContent = `Subiendo árbol: ${Math.min(i + 500, nodos.length)} / ${nodos.length}...`;
+        const { error } = await db.from('estructura_arbol')
+          .upsert(nodos.slice(i, i + 500), { onConflict: 'familia_cod,depto_cod,seccion_cod,grupo_cod' });
+        if (error) {
+          msgEl.className = 'hint err-txt';
+          msgEl.textContent = 'Error guardando árbol en Supabase: ' + error.message;
+          return;
+        }
+      }
+      msgEl.className = 'hint ok-txt';
+      msgEl.textContent = `✅ Árbol cargado y guardado en Supabase: ${nodos.length} nodos.`;
+    }
+
+    async function subirXarticulEstructuraNube(ev) {
+      const file = ev.target.files[0];
+      if (!file) return;
+      const msgEl = document.getElementById('msgArbolNube');
+      if (!arbolNodos.length) {
+        msgEl.className = 'hint err-txt';
+        msgEl.textContent = 'Primero importá arbol.txt para tener los nombres de Familias, Departamentos y Secciones.';
+        return;
+      }
+      msgEl.className = 'hint';
+      msgEl.textContent = 'Leyendo salida-xarticul.txt...';
+      const buf = await file.arrayBuffer();
+      const txt = new TextDecoder('iso-8859-1').decode(buf);
+      const mapaX = parsearXarticulEstructuraTxt(txt);
+      if (!mapaX.size) {
+        msgEl.className = 'hint err-txt';
+        msgEl.textContent = 'No se encontraron códigos en salida-xarticul.txt.';
+        return;
+      }
+
+      let actualizados = 0;
+      const loteGuardar = [];
+      articulosLista.forEach(a => {
+        const ref = mapaX.get(a.cod) || mapaX.get(a.cod.replace(/^0+/, ''));
+        if (!ref) return;
+        const nodo = buscarNodoArbolPorCodigos(ref.fam_cod, ref.dto_cod, ref.sec_cod, ref.gru_cod);
+        a.familia_cod = ref.fam_cod || null;
+        a.depto_cod = ref.dto_cod || null;
+        a.seccion_cod = ref.sec_cod || null;
+        a.grupo_cod = ref.gru_cod || null;
+        a.familia_nombre = nodo ? (nodo.familia_nombre || '') : (a.familia_nombre || '');
+        a.depto_nombre = nodo ? (nodo.depto_nombre || '') : (a.depto_nombre || '');
+        a.seccion_nombre = nodo ? (nodo.seccion_nombre || '') : (a.seccion_nombre || '');
+        a.grupo_nombre = nodo ? (nodo.grupo_nombre || '') : (a.grupo_nombre || '');
+        a.estructura_origen = 'ERP';
+        a.estructura_confianza = 1;
+        actualizados++;
+        loteGuardar.push({
+          cod: a.cod, nombre: a.nombre, uxb: Math.max(1, num(a.uxb) || 1),
+          stock: num(a.stock), costo_iva: num(a.costo_iva), precio_uni: num(a.precio_uni),
+          cant2: num(a.cant2), precio2: num(a.precio2), cant3: num(a.cant3), precio3: num(a.precio3),
+          familia_cod: a.familia_cod, familia_nombre: a.familia_nombre,
+          depto_cod: a.depto_cod, depto_nombre: a.depto_nombre,
+          seccion_cod: a.seccion_cod, seccion_nombre: a.seccion_nombre,
+          grupo_cod: a.grupo_cod, grupo_nombre: a.grupo_nombre,
+          estructura_origen: 'ERP', estructura_confianza: 1
+        });
+      });
+
+      poblarSelectoresArbol();
+      renderAdminPreciosGestion();
+      renderConsultaPrecios();
+
+      for (let i = 0; i < loteGuardar.length; i += 500) {
+        msgEl.textContent = `Guardando estructura exacta ERP en Supabase: ${Math.min(i + 500, loteGuardar.length)} / ${loteGuardar.length}...`;
+        const { error } = await db.from('articulos').upsert(loteGuardar.slice(i, i + 500), { onConflict: 'cod' });
+        if (error) {
+          msgEl.className = 'hint err-txt';
+          msgEl.textContent = 'Error guardando en Supabase: ' + error.message;
+          return;
+        }
+      }
+      msgEl.className = 'hint ok-txt';
+      msgEl.textContent = `✅ Estructura ERP aplicada y guardada en Supabase para ${actualizados.toLocaleString('es-AR')} artículos.`;
+    }
+
+    function construirMapaHerenciaMarca() {
+      const conteo = new Map();
+      articulosLista.forEach(a => {
+        if (!a.familia_nombre || a.estructura_origen === 'PENDIENTE') return;
+        const marca = normTextoBusqueda(a.nombre).split(' ')[0];
+        if (!marca || marca.length < 3) return;
+        const clave = `${a.familia_cod || 0}|${a.depto_cod || 0}|${a.seccion_cod || 0}`;
+        if (!conteo.has(marca)) conteo.set(marca, new Map());
+        const m = conteo.get(marca);
+        m.set(clave, (m.get(clave) || 0) + 1);
+      });
+      const herencia = new Map();
+      conteo.forEach((m, marca) => {
+        let mejorClave = null, mejorCant = 0;
+        m.forEach((cnt, clave) => { if (cnt > mejorCant) { mejorCant = cnt; mejorClave = clave; } });
+        if (mejorClave && mejorCant >= 2) herencia.set(marca, mejorClave);
+      });
+      return herencia;
+    }
+
+    function clasificarArticuloContraArbol(art, herenciaMap = null) {
+      const descNorm = normTextoBusqueda(art.nombre);
+      const tokens = new Set(descNorm.split(' ').filter(t => t.length >= 2));
+      let mejor = null, mejorScore = 0;
+
+      for (const n of arbolNodos) {
+        if (Number(n.familia_cod) === 99 || Number(n.depto_cod) === 99) continue;
+        let score = 0;
+        const secNorm = normTextoBusqueda(n.seccion_nombre);
+        const grpNorm = normTextoBusqueda(n.grupo_nombre);
+        const depNorm = normTextoBusqueda(n.depto_nombre);
+
+        if (secNorm && secNorm !== 'otros' && secNorm !== 'no asignado') {
+          if (descNorm.includes(secNorm)) score += 6;
+          const secTokens = secNorm.split(' ').filter(t => t.length >= 3);
+          const hits = secTokens.filter(t => tokens.has(t) || descNorm.includes(t)).length;
+          if (secTokens.length && hits === secTokens.length) score += 5;
+          else score += hits * 1.5;
+        }
+        if (grpNorm && grpNorm !== 'sin asignar' && grpNorm !== 'no asignado') {
+          if (descNorm.includes(grpNorm)) score += 4;
+        }
+        if (depNorm && depNorm !== 'otros' && depNorm !== 'no asignado') {
+          if (descNorm.includes(depNorm)) score += 2.5;
+        }
+        if (score > mejorScore) {
+          mejorScore = score;
+          mejor = n;
+        }
+      }
+
+      if (mejor && mejorScore >= 5) {
+        return {
+          familia_cod: mejor.familia_cod, familia_nombre: mejor.familia_nombre,
+          depto_cod: mejor.depto_cod, depto_nombre: mejor.depto_nombre,
+          seccion_cod: mejor.seccion_cod, seccion_nombre: mejor.seccion_nombre,
+          grupo_cod: mejor.grupo_cod, grupo_nombre: mejor.grupo_nombre,
+          estructura_origen: 'REGLA', estructura_confianza: Math.min(0.99, Number((mejorScore / 10).toFixed(2)))
+        };
+      }
+
+      const marca = descNorm.split(' ')[0];
+      if (herenciaMap && herenciaMap.has(marca)) {
+        const [fc, dc, sc] = herenciaMap.get(marca).split('|').map(Number);
+        const nodo = buscarNodoArbolPorCodigos(fc, dc, sc, 0);
+        if (nodo) {
+          return {
+            familia_cod: nodo.familia_cod, familia_nombre: nodo.familia_nombre,
+            depto_cod: nodo.depto_cod, depto_nombre: nodo.depto_nombre,
+            seccion_cod: nodo.seccion_cod, seccion_nombre: nodo.seccion_nombre,
+            grupo_cod: nodo.grupo_cod, grupo_nombre: nodo.grupo_nombre,
+            estructura_origen: 'HERENCIA', estructura_confianza: 0.65
+          };
+        }
+      }
+
+      return {
+        familia_cod: art.familia_cod || null, familia_nombre: art.familia_nombre || '',
+        depto_cod: art.depto_cod || null, depto_nombre: art.depto_nombre || '',
+        seccion_cod: art.seccion_cod || null, seccion_nombre: art.seccion_nombre || '',
+        grupo_cod: art.grupo_cod || null, grupo_nombre: art.grupo_nombre || '',
+        estructura_origen: art.estructura_origen || 'PENDIENTE', estructura_confianza: 0
+      };
+    }
+
+    function clasificarArticulosInteligente(reclasificarTodo = false) {
+      const msgEl = document.getElementById('msgArbolNube');
+      if (!arbolNodos.length) {
+        msgEl.className = 'hint err-txt';
+        msgEl.textContent = 'Primero importá arbol.txt (o verificá que exista en estructura_arbol).';
+        return;
+      }
+      const herenciaMap = construirMapaHerenciaMarca();
+      let clasificados = 0, pendientes = 0;
+
+      articulosLista.forEach(a => {
+        if (!reclasificarTodo && (a.estructura_origen === 'MANUAL' || a.estructura_origen === 'ERP')) return;
+        if (!reclasificarTodo && a.familia_nombre && a.estructura_origen !== 'PENDIENTE') return;
+        const res = clasificarArticuloContraArbol(a, herenciaMap);
+        Object.assign(a, res);
+        if (res.estructura_origen === 'PENDIENTE') pendientes++;
+        else clasificados++;
+      });
+
+      poblarSelectoresArbol();
+      renderAdminPreciosGestion();
+      renderConsultaPrecios();
+      msgEl.className = 'hint ok-txt';
+      msgEl.textContent = `Vista previa lista: ${clasificados} clasificados · ${pendientes} pendientes. Tocá "Guardar árbol en Supabase" para guardar.`;
+    }
+
+    async function guardarClasificacionEnNube() {
+      if (rolActivo !== 'admin') return;
+      const msgEl = document.getElementById('msgArbolNube');
+      const filas = articulosLista.map(a => ({
+        cod: a.cod, nombre: a.nombre, uxb: Math.max(1, num(a.uxb) || 1),
+        stock: num(a.stock), costo_iva: num(a.costo_iva), precio_uni: num(a.precio_uni),
+        cant2: num(a.cant2), precio2: num(a.precio2), cant3: num(a.cant3), precio3: num(a.precio3),
+        familia_cod: a.familia_cod || null, familia_nombre: a.familia_nombre || '',
+        depto_cod: a.depto_cod || null, depto_nombre: a.depto_nombre || '',
+        seccion_cod: a.seccion_cod || null, seccion_nombre: a.seccion_nombre || '',
+        grupo_cod: a.grupo_cod || null, grupo_nombre: a.grupo_nombre || '',
+        estructura_origen: a.estructura_origen || 'PENDIENTE',
+        estructura_confianza: num(a.estructura_confianza)
+      }));
+      for (let i = 0; i < filas.length; i += 500) {
+        msgEl.textContent = `Guardando árbol en Supabase: ${Math.min(i + 500, filas.length)} / ${filas.length}...`;
+        const { error } = await db.from('articulos').upsert(filas.slice(i, i + 500), { onConflict: 'cod' });
+        if (error) {
+          msgEl.className = 'hint err-txt';
+          msgEl.textContent = 'Error guardando árbol: ' + error.message;
+          return;
+        }
+      }
+      msgEl.className = 'hint ok-txt';
+      msgEl.textContent = `✅ Árbol guardado en Supabase (${filas.length.toLocaleString('es-AR')} artículos).`;
+    }
+
+    function poblarSelectoresArbol() {
+      const familias = Array.from(new Set([
+        ...arbolNodos.map(n => n.familia_nombre),
+        ...articulosLista.map(a => a.familia_nombre)
+      ].filter(Boolean))).sort();
+
+      ['admFiltroFamilia', 'consultaFiltroFamilia'].forEach(id => {
+        const sel = document.getElementById(id);
+        if (!sel) return;
+        const act = sel.value || 'TODAS';
+        sel.innerHTML = '<option value="TODAS">Todas</option>' +
+          familias.map(f => `<option value="${escHtml(f)}" ${f === act ? 'selected' : ''}>${escHtml(f)}</option>`).join('');
+      });
+      onCambioFiltroArbolAdmin('familia', false);
+    }
+
+    function onCambioFiltroArbolAdmin(nivel, rerender = true) {
+      const fam = document.getElementById('admFiltroFamilia')?.value || 'TODAS';
+      const depSel = document.getElementById('admFiltroDepto');
+      const secSel = document.getElementById('admFiltroSeccion');
+      if (!depSel || !secSel) return;
+
+      if (nivel === 'familia') {
+        const deptos = Array.from(new Set([
+          ...arbolNodos.filter(n => fam === 'TODAS' || n.familia_nombre === fam).map(n => n.depto_nombre),
+          ...articulosLista.filter(a => fam === 'TODAS' || a.familia_nombre === fam).map(a => a.depto_nombre)
+        ].filter(Boolean))).sort();
+        depSel.innerHTML = '<option value="TODAS">Todos</option>' + deptos.map(d => `<option value="${escHtml(d)}">${escHtml(d)}</option>`).join('');
+      }
+      const dep = depSel.value || 'TODAS';
+      const secs = Array.from(new Set([
+        ...arbolNodos.filter(n => (fam === 'TODAS' || n.familia_nombre === fam) && (dep === 'TODAS' || n.depto_nombre === dep)).map(n => n.seccion_nombre),
+        ...articulosLista.filter(a => (fam === 'TODAS' || a.familia_nombre === fam) && (dep === 'TODAS' || a.depto_nombre === dep)).map(a => a.seccion_nombre)
+      ].filter(Boolean))).sort();
+      secSel.innerHTML = '<option value="TODAS">Todas</option>' + secs.map(s => `<option value="${escHtml(s)}">${escHtml(s)}</option>`).join('');
+      if (rerender) renderAdminPreciosGestion();
+    }
+
+    function cambiarSubtabAdmin(sub) {
+      const esPed = sub === 'pedidos';
+      const elPed = document.getElementById('adminSubPedidos');
+      const elPre = document.getElementById('adminSubPrecios');
+      if (elPed) elPed.style.display = esPed ? 'block' : 'none';
+      if (elPre) elPre.style.display = esPed ? 'none' : 'block';
+      document.getElementById('subtabAdminPedidos')?.classList.toggle('active', esPed);
+      document.getElementById('subtabAdminPrecios')?.classList.toggle('active', !esPed);
+      if (!esPed) renderAdminPreciosGestion();
+    }
+
+    function obtenerArticulosFiltradosAdminGestion() {
+      const q = document.getElementById('admPrecioQ')?.value || '';
+      const fam = document.getElementById('admFiltroFamilia')?.value || 'TODAS';
+      const dep = document.getElementById('admFiltroDepto')?.value || 'TODAS';
+      const sec = document.getElementById('admFiltroSeccion')?.value || 'TODAS';
+      const orig = document.getElementById('admFiltroOrigenArbol')?.value || 'TODOS';
+      const base = articulosLista.filter(a => {
+        if (fam !== 'TODAS' && (a.familia_nombre || '') !== fam) return false;
+        if (dep !== 'TODAS' && (a.depto_nombre || '') !== dep) return false;
+        if (sec !== 'TODAS' && (a.seccion_nombre || '') !== sec) return false;
+        if (orig !== 'TODOS' && (a.estructura_origen || 'PENDIENTE') !== orig) return false;
+        return true;
+      });
+      return filtrarYOrdenarArticulos(q, base);
+    }
+
+    function renderAdminPreciosGestion() {
+      const tbody = document.getElementById('tablaAdminPreciosGestion');
+      const badge = document.getElementById('admPreciosCountBadge');
+      if (!tbody || rolActivo !== 'admin') return;
+
+      if (cargandoMaestros && !articulosLista.length) {
+        tbody.innerHTML = '<tr><td colspan="12" style="text-align:center; color:#b45309;">⏳ Cargando precios y artículos desde Supabase...</td></tr>';
+        return;
+      }
+
+      const filtrados = obtenerArticulosFiltradosAdminGestion();
+      if (badge) badge.textContent = `${filtrados.length.toLocaleString('es-AR')} art.`;
+      const limite = 100;
+      const mostrados = filtrados.slice(0, limite);
+      const minMarg = num(document.getElementById('margenMin')?.value) || margenMinimoDefaultActual;
+
+      if (!mostrados.length) {
+        tbody.innerHTML = '<tr><td colspan="12" style="text-align:center; color:#71717a;">No hay artículos que coincidan con esos filtros.</td></tr>';
+        return;
+      }
+
+      tbody.innerHTML = mostrados.map(a => {
+        const idSafe = a.cod.replace(/[^a-zA-Z0-9_-]/g, '_');
+        const costo = num(a.costo_iva);
+        const p1 = num(a.precio_uni);
+        const mg = p1 > 0 && costo > 0 ? ((p1 - costo) / p1) * 100 : 0;
+        const mgCls = costo > 0 ? (mg >= minMarg ? 'mg-ok' : 'mg-bad') : 'neutral';
+        const orig = a.estructura_origen || 'PENDIENTE';
+        const origCls = orig === 'ERP' || orig === 'MANUAL' ? 'ok' : (orig === 'REGLA' || orig === 'HERENCIA' ? 'salon' : 'pend');
+        return `<tr>
+          <td class="mono">${escHtml(a.cod)}</td>
+          <td class="col-wrap">${escHtml(a.nombre)}</td>
+          <td><input id="acosto_${idSafe}" type="number" step="0.01" value="${costo}" style="width:76px;" /></td>
+          <td><input id="ap1_${idSafe}" type="number" step="0.01" value="${p1}" style="width:78px;" /></td>
+          <td><input id="ap2_${idSafe}" type="number" step="0.01" value="${num(a.precio2)}" style="width:74px;" /></td>
+          <td><input id="ap3_${idSafe}" type="number" step="0.01" value="${num(a.precio3)}" style="width:74px;" /></td>
+          <td><span class="badge-mini ${mgCls}">${costo > 0 ? mg.toFixed(1) + '%' : '—'}</span></td>
+          <td><input id="afam_${idSafe}" type="text" value="${escHtml(a.familia_nombre || '')}" style="width:105px;" /></td>
+          <td><input id="adep_${idSafe}" type="text" value="${escHtml(a.depto_nombre || '')}" style="width:120px;" /></td>
+          <td><input id="asec_${idSafe}" type="text" value="${escHtml(a.seccion_nombre || '')}" style="width:120px;" /></td>
+          <td><span class="badge ${origCls}">${escHtml(orig)}</span></td>
+          <td><button type="button" class="btn-success" style="padding:4px 8px; font-size:0.74rem;" onclick="guardarPrecioYArbolArticulo('${escHtml(a.cod)}', '${idSafe}')">💾</button></td>
+        </tr>`;
+      }).join('') + (filtrados.length > limite
+        ? `<tr><td colspan="12" style="text-align:center; color:#71717a;">Mostrando ${limite} de ${filtrados.length.toLocaleString('es-AR')} resultados. Refiná el filtro para ver más.</td></tr>`
+        : '');
+    }
+
+    async function guardarPrecioYArbolArticulo(cod, idSafe) {
+      if (rolActivo !== 'admin') return;
+      const costo_iva = num(document.getElementById(`acosto_${idSafe}`)?.value);
+      const precio_uni = num(document.getElementById(`ap1_${idSafe}`)?.value);
+      const precio2 = num(document.getElementById(`ap2_${idSafe}`)?.value);
+      const precio3 = num(document.getElementById(`ap3_${idSafe}`)?.value);
+      const familia_nombre = String(document.getElementById(`afam_${idSafe}`)?.value || '').trim();
+      const depto_nombre = String(document.getElementById(`adep_${idSafe}`)?.value || '').trim();
+      const seccion_nombre = String(document.getElementById(`asec_${idSafe}`)?.value || '').trim();
+
+      const art = buscarArticuloPorCod(cod);
+      const cambioArbol = art && (
+        familia_nombre !== (art.familia_nombre || '') ||
+        depto_nombre !== (art.depto_nombre || '') ||
+        seccion_nombre !== (art.seccion_nombre || '')
+      );
+      const payload = {
+        costo_iva, precio_uni, precio2, precio3,
+        familia_nombre, depto_nombre, seccion_nombre
+      };
+      if (cambioArbol) {
+        payload.estructura_origen = 'MANUAL';
+        payload.estructura_confianza = 1;
+      }
+
+      const { error } = await db.from('articulos').update(payload).eq('cod', cod);
+      if (error) return alert('Error guardando artículo: ' + error.message);
+
+      if (art) Object.assign(art, payload);
+      renderAdminPreciosGestion();
+      renderAdminPreciosEditables();
+      renderConsultaPrecios();
+    }
+
+    function previsualizarCambioMasivo() {
+      const tipo = document.getElementById('admAjusteTipo')?.value || 'PCT';
+      const val = num(document.getElementById('admAjusteValor')?.value);
+      const box = document.getElementById('boxPreviewMasivo');
+      const btn = document.getElementById('btnAplicarMasivo');
+      if (!val) return alert('Ingresá un valor de ajuste distinto de 0 (ej: 8 o -5).');
+
+      const minMarg = num(document.getElementById('margenMin')?.value) || margenMinimoDefaultActual;
+      const lista = obtenerArticulosFiltradosAdminGestion();
+      previewMasivoCambios = [];
+      let alertasMargen = 0;
+
+      lista.forEach(a => {
+        const actual = num(a.precio_uni);
+        const nuevo = tipo === 'PCT'
+          ? Math.max(0, actual * (1 + val / 100))
+          : Math.max(0, actual + val);
+        const costo = num(a.costo_iva);
+        const mg = nuevo > 0 && costo > 0 ? ((nuevo - costo) / nuevo) * 100 : 100;
+        if (costo > 0 && mg < minMarg) alertasMargen++;
+        previewMasivoCambios.push({
+          cod: a.cod, nombre: a.nombre,
+          actual, nuevo: Number(nuevo.toFixed(4)), mg
+        });
+      });
+
+      box.style.display = 'block';
+      box.innerHTML = `
+        <strong>Vista previa del lote:</strong> ${previewMasivoCambios.length.toLocaleString('es-AR')} artículos afectados ·
+        <span class="${alertasMargen ? 'err-txt' : 'ok-txt'}">${alertasMargen} por debajo del margen mínimo (${minMarg}%)</span><br/>
+        <span class="hint">Ejemplos: ${previewMasivoCambios.slice(0, 4).map(x => `${escHtml(x.cod)} ($${x.actual.toFixed(2)} → $${x.nuevo.toFixed(2)})`).join(' · ')}</span>
+      `;
+      btn.disabled = previewMasivoCambios.length === 0;
+    }
+
+    async function aplicarCambioMasivoConfirmado() {
+      if (rolActivo !== 'admin' || !previewMasivoCambios.length) return;
+      if (!confirm(`¿Aplicar este cambio de precios a ${previewMasivoCambios.length.toLocaleString('es-AR')} artículos en Supabase?`)) return;
+
+      const box = document.getElementById('boxPreviewMasivo');
+      const btn = document.getElementById('btnAplicarMasivo');
+      btn.disabled = true;
+
+      const filas = [];
+      previewMasivoCambios.forEach(item => {
+        const art = buscarArticuloPorCod(item.cod);
+        if (!art) return;
+        const ratio = num(art.precio_uni) > 0 ? item.nuevo / num(art.precio_uni) : 1;
+        const p2 = num(art.precio2) > 0 ? Number((num(art.precio2) * ratio).toFixed(4)) : 0;
+        const p3 = num(art.precio3) > 0 ? Number((num(art.precio3) * ratio).toFixed(4)) : 0;
+        art.precio_uni = item.nuevo;
+        if (p2) art.precio2 = p2;
+        if (p3) art.precio3 = p3;
+        filas.push({
+          cod: art.cod, nombre: art.nombre, uxb: Math.max(1, num(art.uxb) || 1),
+          stock: num(art.stock), costo_iva: num(art.costo_iva),
+          precio_uni: item.nuevo, cant2: num(art.cant2), precio2: p2,
+          cant3: num(art.cant3), precio3: p3
+        });
+      });
+
+      for (let i = 0; i < filas.length; i += 500) {
+        box.innerHTML = `⏳ Aplicando cambios en Supabase: ${Math.min(i + 500, filas.length)} / ${filas.length}...`;
+        const { error } = await db.from('articulos').upsert(filas.slice(i, i + 500), { onConflict: 'cod' });
+        if (error) {
+          box.innerHTML = `<span class="err-txt">Error aplicando lote: ${escHtml(error.message)}</span>`;
+          return;
+        }
+      }
+
+      previewMasivoCambios = [];
+      box.innerHTML = `<strong class="ok-txt">✅ Lote aplicado correctamente en Supabase (${filas.length.toLocaleString('es-AR')} artículos actualizados).</strong>`;
+      renderAdminPreciosGestion();
+      renderAdminPreciosEditables();
+      renderConsultaPrecios();
     }
 
     function normSucursal(v) {
@@ -2332,7 +3105,7 @@
       actualizarOpcionesSucursales();
       iniciarAutoRefresh();
 
-      mostrarBarraCarga('loading', '⏳ Cargando artículos, clientes, pedidos y viajes desde Supabase...');
+      mostrarBarraCarga('loading', '⏳ Cargando precios, artículos, árbol, clientes y pedidos desde Supabase...');
       cargandoMaestros = true;
       filtrarSelectorArticulo();
       try {
@@ -2450,6 +3223,7 @@
       document.getElementById(id).classList.add('active');
       if (btn) btn.classList.add('active');
       if (id === 'admin' || id === 'armador' || id === 'misPedidos') cargarPedidosDesdeNube();
+      if (id === 'admin') renderAdminPreciosGestion();
       if (id === 'ruteo') {
         recargarRuteo();
         setTimeout(() => {
@@ -2577,7 +3351,12 @@
           precio_editable: !!a.precio_editable,
           precio_manual_piso: num(a.precio_manual_piso),
           cant_min_precio_manual: num(a.cant_min_precio_manual),
-          modalidad_precio_especial: normModalidadEspecial(a.modalidad_precio_especial)
+          modalidad_precio_especial: normModalidadEspecial(a.modalidad_precio_especial),
+          familia_nombre: a.familia_nombre || '',
+          depto_nombre: a.depto_nombre || '',
+          seccion_nombre: a.seccion_nombre || '',
+          grupo_nombre: a.grupo_nombre || '',
+          estructura_origen: a.estructura_origen || 'PENDIENTE'
         };
         mapaUnicoArt.set(cod, item);
         articulosMap.set(cod, item);
@@ -2610,11 +3389,25 @@
         barrasMap = new Map();
       }
 
+      // Cargar árbol de estructura desde Supabase (opcional si aún no se creó la tabla)
+      try {
+        arbolNodos = await traerTodosLosRegistros('estructura_arbol', 'id', true);
+        reconstruirArbolLookup();
+        const msgArbol = document.getElementById('msgArbolNube');
+        if (msgArbol) msgArbol.textContent = `Árbol cargado desde Supabase: ${arbolNodos.length.toLocaleString('es-AR')} nodos.`;
+      } catch (e) {
+        console.warn('No se pudo cargar estructura_arbol:', e);
+        arbolNodos = [];
+        arbolLookupMap = new Map();
+      }
+
       cargandoMaestros = false;
 
+      poblarSelectoresArbol();
       filtrarSelectorArticulo();
       buscarCliente();
       renderAdminPreciosEditables();
+      renderAdminPreciosGestion();
       renderConsultaPrecios();
       renderRuteo();
     }
@@ -2627,14 +3420,11 @@
       const totalHab = articulosLista.filter(a => a.precio_editable).length;
       if (countEl) countEl.textContent = `${totalHab} habilitado${totalHab === 1 ? '' : 's'}`;
 
-      const q = (document.getElementById('adminArtPrecioFiltro')?.value || '').trim().toLowerCase();
+      const qRaw = document.getElementById('adminArtPrecioFiltro')?.value || '';
       const modo = document.getElementById('adminArtPrecioSoloHab')?.value || 'TODOS';
 
-      const filtrados = articulosLista.filter(a => {
-        if (modo === 'HABILITADOS' && !a.precio_editable) return false;
-        if (!q) return true;
-        return a.cod.toLowerCase().includes(q) || String(a.nombre || '').toLowerCase().includes(q);
-      });
+      const baseHab = articulosLista.filter(a => modo !== 'HABILITADOS' || a.precio_editable);
+      const filtrados = filtrarYOrdenarArticulos(qRaw, baseHab);
 
       const limite = 100;
       const mostrados = filtrados.slice(0, limite);
@@ -2708,6 +3498,8 @@
 
     function limpiarFiltrosConsulta() {
       document.getElementById('consultaFiltroTexto').value = '';
+      const selFam = document.getElementById('consultaFiltroFamilia');
+      if (selFam) selFam.value = 'TODAS';
       document.getElementById('consultaFiltroEscala').value = 'TODOS';
       renderConsultaPrecios();
     }
@@ -2749,24 +3541,26 @@
       if (thAccion) thAccion.style.display = puedeCargar ? '' : 'none';
       if (hintAdmin) hintAdmin.style.display = esAdmin ? 'block' : 'none';
 
-      const totalCols = 6 + (esAdmin ? 1 : 0) + (puedeCargar ? 1 : 0);
+      const totalCols = 7 + (esAdmin ? 1 : 0) + (puedeCargar ? 1 : 0);
 
       const modalidad = normModalidad(document.getElementById('consultaModalidad')?.value);
       const esSalon = modalidad === 'SALON';
       if (thLista) thLista.textContent = esSalon ? 'Precio Lista (Salón)' : 'Precio Lista (Reparto)';
 
-      const q = (document.getElementById('consultaFiltroTexto')?.value || '').trim().toLowerCase();
+      const qRaw = document.getElementById('consultaFiltroTexto')?.value || '';
+      const famFiltro = document.getElementById('consultaFiltroFamilia')?.value || 'TODAS';
       const filtroEscala = document.getElementById('consultaFiltroEscala')?.value || 'TODOS';
 
-      const filtrados = articulosLista.filter(a => {
+      const baseConsulta = articulosLista.filter(a => {
+        if (famFiltro !== 'TODAS' && (a.familia_nombre || '') !== famFiltro) return false;
         const tieneEsc2 = num(a.cant2) > 0 && num(a.precio2) > 0;
         const tieneEsc3 = num(a.cant3) > 0 && num(a.precio3) > 0;
         const tieneEsp = !!a.precio_editable && num(a.precio_manual_piso) > 0 && aplicaEspecialEnModalidad(a.modalidad_precio_especial, modalidad);
         if (filtroEscala === 'CON_ESCALA' && !tieneEsc2 && !tieneEsc3 && !tieneEsp) return false;
         if (filtroEscala === 'SOLO_ESPECIAL' && !tieneEsp) return false;
-        if (!q) return true;
-        return a.cod.toLowerCase().includes(q) || String(a.nombre || '').toLowerCase().includes(q);
+        return true;
       });
+      const filtrados = filtrarYOrdenarArticulos(qRaw, baseConsulta);
 
       if (countEl) countEl.textContent = `${filtrados.length.toLocaleString('es-AR')} art.`;
 
@@ -2824,9 +3618,11 @@
           ? `<td><button type="button" class="btn-primary" style="padding:4px 9px; font-size:0.78rem;" onclick="llevarArticuloAPedido('${escHtml(a.cod)}')">+ Pedido</button></td>`
           : '';
 
+        const arbolTxt = [a.familia_nombre, a.depto_nombre].filter(Boolean).join(' / ') || '—';
         return `<tr>
           <td class="mono">${escHtml(a.cod)}</td>
-          <td>${escHtml(a.nombre)}</td>
+          <td class="col-wrap">${escHtml(a.nombre)}</td>
+          <td class="col-wrap" style="font-size:0.7rem; color:#52525b;">${escHtml(arbolTxt)}</td>
           <td class="mono">${Math.max(1, num(a.uxb) || 1)}</td>
           ${tdCosto}
           <td class="mono">$${fmtPesos(pLista)}${mgListaHtml}</td>
@@ -2888,7 +3684,6 @@
 
     function filtrarSelectorArticulo() {
       const qRaw = normCod(document.getElementById('artCodigo').value);
-      const q = qRaw.toLowerCase();
       const sel = document.getElementById('artSelector');
       if (cargandoMaestros && !articulosLista.length) {
         sel.innerHTML = '<option value="">⏳ Cargando artículos...</option>';
@@ -2896,18 +3691,10 @@
       }
       const exacto = buscarArticuloPorCod(qRaw);
       const codExacto = exacto ? exacto.cod : '';
-      const codsBarra = q ? (barrasMap.get(qRaw) || barrasMap.get(qRaw.replace(/^0+/, '')) || []) : [];
-      const setBarra = new Set(codsBarra.map(String));
-      const coincidencias = q
-        ? articulosLista.filter(a =>
-            a.cod.toLowerCase().includes(q) ||
-            String(a.nombre || '').toLowerCase().includes(q) ||
-            setBarra.has(a.cod)
-          ).slice(0, 100)
-        : articulosLista.slice(0, 100);
+      const coincidencias = filtrarYOrdenarArticulos(qRaw).slice(0, 100);
 
       sel.innerHTML = '<option value="">— Elegir artículo (' + coincidencias.length + ') —</option>' +
-        coincidencias.map(a => `<option value="${a.cod}" ${a.cod === codExacto ? 'selected' : ''}>${a.cod} — ${a.nombre}</option>`).join('');
+        coincidencias.map(a => `<option value="${escHtml(a.cod)}" ${a.cod === codExacto ? 'selected' : ''}>${escHtml(a.cod)} — ${escHtml(a.nombre)}</option>`).join('');
     }
 
     function seleccionarDesdeCombo() {
